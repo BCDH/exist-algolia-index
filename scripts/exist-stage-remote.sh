@@ -530,22 +530,35 @@ verify_remote_indexing_status() {
 
 remote_collection_sync_report() {
   local collection_path=$1
-  local data_dir host_data_dir tmp_dir indexes_root container_index_dir status_json_path=""
+  local data_dir host_data_dir tmp_dir indexes_root container_index_dir status_json_path="" container_status_path
 
   require_collection_path "${collection_path}"
   require_container_running
 
   data_dir=$(resolve_remote_data_dir)
+  tmp_dir=$(mktemp -d)
+  trap 'rm -rf "'"${tmp_dir}"'"' RETURN
+  container_status_path="${data_dir}/algolia-index/status.json"
+
   if host_data_dir=$(resolve_remote_host_data_dir); then
     indexes_root="${host_data_dir}/algolia-index/indexes"
     status_json_path="${host_data_dir}/algolia-index/status.json"
+    if [[ ! -r "${status_json_path}" ]]; then
+      status_json_path=""
+      if container_path_exists "${container_status_path}"; then
+        copy_container_file_to_tmp "${container_status_path}" "${tmp_dir}/status.json" >/dev/null 2>&1 || true
+        [[ -r "${tmp_dir}/status.json" ]] && status_json_path="${tmp_dir}/status.json"
+      fi
+    fi
   else
-    tmp_dir=$(mktemp -d)
-    trap 'rm -rf "'"${tmp_dir}"'"' RETURN
     indexes_root="${tmp_dir}/indexes"
     mkdir -p "${indexes_root}"
     container_index_dir="${data_dir}/algolia-index/indexes/${ALGOLIA_SYNC_INDEX_NAME}"
     docker cp "${EXISTDB_CONTAINER_NAME}:${container_index_dir}" "${indexes_root}/" >/dev/null 2>&1 || true
+    if container_path_exists "${container_status_path}"; then
+      copy_container_file_to_tmp "${container_status_path}" "${tmp_dir}/status.json" >/dev/null 2>&1 || true
+      [[ -r "${tmp_dir}/status.json" ]] && status_json_path="${tmp_dir}/status.json"
+    fi
   fi
   algolia_collection_sync_report_json "${indexes_root}" "${ALGOLIA_SYNC_INDEX_NAME}" "${collection_path}" "${status_json_path}"
 }
