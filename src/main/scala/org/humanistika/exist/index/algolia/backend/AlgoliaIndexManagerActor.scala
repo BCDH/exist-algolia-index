@@ -340,7 +340,7 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
 
     case AlgoliaOperationResponse(operation, batchLogMsgGroupId, taskIds, None) =>
       logSuccess(operation, batchLogMsgGroupId, taskIds)
-      markOperationCurrent(operation)
+      markOperationCurrent(operation, taskIds.size)
       operation match {
         case BatchChanges(changes) =>
           changes.collectionDeletionPath.foreach { collectionPath =>
@@ -484,14 +484,22 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
       .distinct
   }
 
-  private def markOperationCurrent(operation: PendingOperation): Unit = operation match {
+  private def mutationCounts(changes: Changes, batchChunks: Int): IndexingStatusStore.MutationCounts =
+    IndexingStatusStore.MutationCounts(
+      additions = changes.additions.size,
+      updates = changes.updates.size,
+      deletions = changes.deletions.size,
+      batchChunks = batchChunks
+    )
+
+  private def markOperationCurrent(operation: PendingOperation, batchChunks: Int): Unit = operation match {
     case BatchChanges(changes) =>
       val collections = batchCollections(changes)
-      val objectCount = changes.additions.size + changes.updates.size + changes.deletions.size
+      val counts = mutationCounts(changes, batchChunks)
       if (collections.isEmpty) {
-        indexingStatusStore.markCurrent(indexName, None, operationType(operation), Some(objectCount))
+        indexingStatusStore.markCurrent(indexName, None, operationType(operation), Some(counts.totalChanges), Some(counts))
       } else {
-        collections.foreach(collection => indexingStatusStore.markCurrent(indexName, Some(collection), operationType(operation), Some(objectCount)))
+        collections.foreach(collection => indexingStatusStore.markCurrent(indexName, Some(collection), operationType(operation), Some(counts.totalChanges), Some(counts)))
       }
     case DeleteDocument(_, _) =>
       indexingStatusStore.markCurrent(indexName, None, operationType(operation))

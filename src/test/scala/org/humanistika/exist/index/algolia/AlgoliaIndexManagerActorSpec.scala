@@ -129,7 +129,45 @@ class AlgoliaIndexManagerActorSpec extends Specification {
         collectionHealth.get(0).get("collection").asText() mustEqual collectionPath
         collectionHealth.get(0).get("state").asText() mustEqual IndexingStatusStore.CURRENT
         collectionHealth.get(0).get("objectCount").asInt() mustEqual 0
+        collectionHealth.get(0).get("additions").asInt() mustEqual 0
+        collectionHealth.get(0).get("updates").asInt() mustEqual 0
+        collectionHealth.get(0).get("deletions").asInt() mustEqual 0
+        collectionHealth.get(0).get("batchChunks").asInt() mustEqual 0
+        collectionHealth.get(0).get("emittedRootObjects").asInt() mustEqual 0
       } finally {
+        org.exist.util.FileUtils.deleteQuietly(dataDir)
+      }
+    }
+
+    "write successful batch mutation counts to collection health" in new AkkaTestkitSpecs2Support {
+      val dataDir = Files.createTempDirectory("algolia-index-status")
+      val statusStore = IndexingStatusStore(dataDir)
+      val actor = system.actorOf(Props(classOf[AlgoliaIndexActor], "ras", new RecordingAlgoliaClient, 2, statusStore))
+      val collectionPath = "/db/apps/raskovnik-data/data/VSK.SR"
+      val addition = Files.createTempFile("algolia-index-addition", ".json")
+      val update = Files.createTempFile("algolia-index-update", ".json")
+      Files.write(addition, s"""{"$COLLECTION_PATH_FIELD_NAME":"$collectionPath","objectID":"VSK.SR.1"}""".getBytes("UTF-8"))
+      Files.write(update, s"""{"$COLLECTION_PATH_FIELD_NAME":"$collectionPath","objectID":"VSK.SR.2"}""".getBytes("UTF-8"))
+
+      try {
+        actor ! Changes(42, Seq(LocalIndexableRootObject(addition)), Seq(LocalIndexableRootObject(update)), Seq("VSK.SR.3"), collectionPath = Some(collectionPath))
+        val statusFile = dataDir.resolve("algolia-index").resolve("status.json")
+        awaitCond(Files.isRegularFile(statusFile))
+        val collectionHealth = new ObjectMapper().readTree(statusFile.toFile).get("collectionHealth")
+        val record = collectionHealth.get(0)
+
+        record.get("collection").asText() mustEqual collectionPath
+        record.get("state").asText() mustEqual IndexingStatusStore.CURRENT
+        record.get("objectCount").asInt() mustEqual 3
+        record.get("additions").asInt() mustEqual 1
+        record.get("updates").asInt() mustEqual 1
+        record.get("deletions").asInt() mustEqual 1
+        record.get("batchChunks").asInt() mustEqual 2
+        record.get("emittedRootObjects").asInt() mustEqual 2
+        record.get("totalChanges").asInt() mustEqual 3
+      } finally {
+        Files.deleteIfExists(addition)
+        Files.deleteIfExists(update)
         org.exist.util.FileUtils.deleteQuietly(dataDir)
       }
     }

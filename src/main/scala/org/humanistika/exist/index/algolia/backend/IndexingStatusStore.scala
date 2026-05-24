@@ -38,6 +38,11 @@ object IndexingStatusStore {
 
   private val mapper = new ObjectMapper()
 
+  case class MutationCounts(additions: Int, updates: Int, deletions: Int, batchChunks: Int) {
+    val emittedRootObjects: Int = additions + updates
+    val totalChanges: Int = additions + updates + deletions
+  }
+
   val noop: IndexingStatusStore = new IndexingStatusStore(None)
 
   def apply(dataDir: Path): IndexingStatusStore =
@@ -54,16 +59,16 @@ class IndexingStatusStore private (maybeStatusFile: Option[Path]) {
 
   maybeStatusFile.foreach(loadExisting)
 
-  def markCurrent(indexName: IndexName, collectionPath: Option[CollectionPath], operation: String, objectCount: Option[Int] = None): Unit =
-    record(indexName, collectionPath, operation, CURRENT, objectCount, None)
+  def markCurrent(indexName: IndexName, collectionPath: Option[CollectionPath], operation: String, objectCount: Option[Int] = None, mutationCounts: Option[MutationCounts] = None): Unit =
+    record(indexName, collectionPath, operation, CURRENT, objectCount, mutationCounts, None)
 
   def markDegraded(indexName: IndexName, collectionPath: Option[CollectionPath], operation: String, error: Throwable): Unit =
-    record(indexName, collectionPath, operation, DEGRADED, None, Some(error))
+    record(indexName, collectionPath, operation, DEGRADED, None, None, Some(error))
 
   def markStaleLocalStore(indexName: IndexName, collectionPath: CollectionPath, operation: String): Unit =
-    record(indexName, Some(collectionPath), operation, STALE_LOCAL_STORE, None, None)
+    record(indexName, Some(collectionPath), operation, STALE_LOCAL_STORE, None, None, None)
 
-  private def record(indexName: IndexName, collectionPath: Option[CollectionPath], operation: String, state: String, objectCount: Option[Int], error: Option[Throwable]): Unit = synchronized {
+  private def record(indexName: IndexName, collectionPath: Option[CollectionPath], operation: String, state: String, objectCount: Option[Int], mutationCounts: Option[MutationCounts], error: Option[Throwable]): Unit = synchronized {
     if (maybeStatusFile.isEmpty) {
       return
     }
@@ -83,20 +88,21 @@ class IndexingStatusStore private (maybeStatusFile: Option[Path]) {
       previousLastSuccess.foreach(node.put("lastSuccessfulOperationTimestamp", _))
     }
     objectCount.foreach(node.put("objectCount", _))
+    mutationCounts.foreach(writeMutationCounts(node, _))
     error.foreach { t =>
       node.put("failureClass", t.getClass.getName)
       node.put("failureMessage", Option(t.getMessage).getOrElse(""))
     }
 
     records.update(key, node)
-    collectionPath.foreach(path => collectionHealth.update(key, collectionHealthNode(indexName, path, operation, state, timestamp, objectCount, error)))
+    collectionPath.foreach(path => collectionHealth.update(key, collectionHealthNode(indexName, path, operation, state, timestamp, objectCount, mutationCounts, error)))
     write()
   }
 
   private def recordKey(indexName: IndexName, collectionPath: Option[CollectionPath]): String =
     s"$indexName|${collectionPath.getOrElse("*")}"
 
-  private def collectionHealthNode(indexName: IndexName, collectionPath: CollectionPath, operation: String, state: String, timestamp: String, objectCount: Option[Int], error: Option[Throwable]): ObjectNode = {
+  private def collectionHealthNode(indexName: IndexName, collectionPath: CollectionPath, operation: String, state: String, timestamp: String, objectCount: Option[Int], mutationCounts: Option[MutationCounts], error: Option[Throwable]): ObjectNode = {
     val key = recordKey(indexName, Some(collectionPath))
     val previousLastSuccess = collectionHealth.get(key).flatMap(node => Option(node.get("lastSuccessfulOperationTimestamp")).map(_.asText()))
     val node = mapper.createObjectNode()
@@ -111,11 +117,21 @@ class IndexingStatusStore private (maybeStatusFile: Option[Path]) {
       previousLastSuccess.foreach(node.put("lastSuccessfulOperationTimestamp", _))
     }
     objectCount.foreach(node.put("objectCount", _))
+    mutationCounts.foreach(writeMutationCounts(node, _))
     error.foreach { t =>
       node.put("failureClass", t.getClass.getName)
       node.put("failureMessage", Option(t.getMessage).getOrElse(""))
     }
     node
+  }
+
+  private def writeMutationCounts(node: ObjectNode, counts: MutationCounts): Unit = {
+    node.put("additions", counts.additions)
+    node.put("updates", counts.updates)
+    node.put("deletions", counts.deletions)
+    node.put("batchChunks", counts.batchChunks)
+    node.put("emittedRootObjects", counts.emittedRootObjects)
+    node.put("totalChanges", counts.totalChanges)
   }
 
   private def loadExisting(statusFile: Path): Unit = synchronized {

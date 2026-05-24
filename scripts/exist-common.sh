@@ -900,8 +900,32 @@ blocking = [
     if str(record.get("state", "")).strip() in blocking_states
 ]
 
+def mutation_summary(record):
+    if not isinstance(record, dict):
+        return None
+    if not any(key in record for key in ("additions", "updates", "deletions", "batchChunks", "emittedRootObjects")):
+        return None
+    collection = record.get("collection", "*") or "*"
+    return (
+        f"{collection}: "
+        f"additions={record.get('additions', 0)} "
+        f"updates={record.get('updates', 0)} "
+        f"deletions={record.get('deletions', 0)} "
+        f"batchChunks={record.get('batchChunks', 0)} "
+        f"emittedRootObjects={record.get('emittedRootObjects', 0)}"
+    )
+
 if not blocking:
     print(f"{label}: OK ({len(records)} record(s) checked).")
+    mutation_summaries = [
+        summary
+        for summary in (mutation_summary(record) for record in records)
+        if summary
+    ]
+    if mutation_summaries:
+        print("Algolia mutation status:")
+        for summary in mutation_summaries:
+            print("  " + summary)
     sys.exit(0)
 
 print(f"{label}: blocking indexing status in {status_file}", file=sys.stderr)

@@ -36,5 +36,38 @@ class IndexingStatusStoreSpec extends Specification {
         FileUtils.deleteQuietly(dataDir)
       }
     }
+
+    "persist mutation counts in records and collection health" in {
+      val dataDir = Files.createTempDirectory("algolia-index-status-store")
+      val collection = "/db/apps/raskovnik-data/data/VSK.SR"
+
+      try {
+        val store = IndexingStatusStore(dataDir)
+        store.markCurrent(
+          "ras",
+          Some(collection),
+          IndexingStatusStore.BATCH_WRITE,
+          Some(4),
+          Some(IndexingStatusStore.MutationCounts(additions = 1, updates = 2, deletions = 1, batchChunks = 2))
+        )
+
+        val statusFile = dataDir.resolve("algolia-index").resolve("status.json")
+        val root = new ObjectMapper().readTree(statusFile.toFile)
+        val record = root.get("records").asInstanceOf[ArrayNode].get(0)
+        val health = root.get("collectionHealth").asInstanceOf[ArrayNode].get(0)
+
+        record.get("additions").asInt() mustEqual 1
+        record.get("updates").asInt() mustEqual 2
+        record.get("deletions").asInt() mustEqual 1
+        record.get("batchChunks").asInt() mustEqual 2
+        record.get("emittedRootObjects").asInt() mustEqual 3
+        record.get("totalChanges").asInt() mustEqual 4
+        health.get("additions").asInt() mustEqual 1
+        health.get("updates").asInt() mustEqual 2
+        health.get("deletions").asInt() mustEqual 1
+      } finally {
+        FileUtils.deleteQuietly(dataDir)
+      }
+    }
   }
 }
