@@ -138,6 +138,21 @@ stage_env() {
   export EXIST_STAGE_REINDEX_COLLECTION="/db/apps/raskovnik-data/data"
 }
 
+production_env() {
+  export PATH="${STUB_BIN}:${ORIGINAL_PATH}"
+  export SSH_LOG
+  export SCP_LOG
+  export EXIST_PRODUCTION_HOST="production.example.test"
+  export EXIST_PRODUCTION_SSH_USER="deploy"
+  export EXIST_PRODUCTION_PORT="2222"
+  export EXIST_PRODUCTION_REMOTE_DIR="/tmp/exist-algolia-production-test"
+  export EXIST_PRODUCTION_CONTAINER_NAME="existdb-production"
+  export EXIST_PRODUCTION_ADMIN_PASSWORD="test-admin-password"
+  export EXIST_PRODUCTION_ALGOLIA_APPLICATION_ID="test-app-id"
+  export EXIST_PRODUCTION_ALGOLIA_ADMIN_API_KEY="test-admin-key"
+  export EXIST_PRODUCTION_REINDEX_COLLECTION="/db/apps/raskovnik-data/data"
+}
+
 run_upload_wrapper_test() {
   reset_logs
   stage_env
@@ -181,6 +196,17 @@ run_reconcile_forwarding_test() {
   pass "reconcile forwards --force and the collection path explicitly"
 }
 
+run_production_reindex_forwarding_test() {
+  reset_logs
+  production_env
+
+  bash "${SCRIPT_DIR}/exist-production-hotpatch.sh" reindex-collection /db/apps/raskovnik-data/data/VSK.SR >/dev/null
+
+  assert_contains "EXISTDB_CONTAINER_NAME=existdb-production" "${SSH_LOG}" "production reindex should forward production container name"
+  assert_contains "bash ${EXIST_PRODUCTION_REMOTE_DIR}/scripts/exist-stage-remote\\.sh reindex-collection /db/apps/raskovnik-data/data/VSK\\.SR" "${SSH_LOG}" "production reindex should invoke the shared remote helper"
+  pass "production reindex uses the shared remote maintenance helper"
+}
+
 ORIGINAL_PATH=${PATH}
 TEST_ROOT=$(mktemp -d)
 setup_fake_artifact
@@ -188,5 +214,6 @@ setup_stubs
 run_upload_wrapper_test
 run_run_forwarding_test
 run_reconcile_forwarding_test
+run_production_reindex_forwarding_test
 
 printf '%d stage-wrapper tests passed.\n' "${pass_count}"

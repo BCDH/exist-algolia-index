@@ -114,6 +114,24 @@ EOF
   fi
 }
 
+verify_runtime_has_algolia_plugin() {
+  local classpath_value runtime_plugin_path
+
+  classpath_value=$(container_env_value "CLASSPATH")
+  runtime_plugin_path=$(runtime_plugin_classpath_entry || true)
+  if [[ "${classpath_value}" == *"exist.uber.jar"* ]] && [[ -n "${runtime_plugin_path}" ]]; then
+    echo "[remote] Runtime CLASSPATH uses ${runtime_plugin_path}"
+    return 0
+  fi
+
+  cat >&2 <<EOF
+Container ${EXISTDB_CONTAINER_NAME} starts eXist from exist.uber.jar but its CLASSPATH does not include an exist-algolia-index assembly JAR.
+
+For maintenance commands, the running container must already have the deployed Algolia plugin on CLASSPATH.
+EOF
+  return 1
+}
+
 wait_for_container_ready() {
   local health state
 
@@ -756,7 +774,7 @@ main() {
     reindex-collection)
       require_prereqs
       require_secrets
-      verify_runtime_classpath
+      verify_runtime_has_algolia_plugin
       reindex_collection "${collection_path}"
       ;;
     verify-collection-sync)
@@ -782,7 +800,7 @@ main() {
     reconcile-collection)
       require_prereqs
       require_secrets
-      verify_runtime_classpath
+      verify_runtime_has_algolia_plugin
       reconcile_collection_sync "${collection_path}" "${force}"
       ;;
     restart)
