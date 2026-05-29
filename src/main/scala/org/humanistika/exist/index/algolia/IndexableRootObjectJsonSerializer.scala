@@ -106,6 +106,12 @@ class IndexableRootObjectJsonSerializer extends JsonSerializer[IndexableRootObje
     }
   }
 
+  private def writeRawObjectFields(gen: JsonGenerator, rawFields: String): Unit = {
+    if(rawFields.exists(ch => !ch.isWhitespace && ch != ',')) {
+      gen.writeRaw(rawFields)
+    }
+  }
+
   private def serializeObject(obj: IndexableObject, gen: JsonGenerator, serializers: SerializerProvider) {
 
     if(obj.values.size > 1) {
@@ -116,7 +122,7 @@ class IndexableRootObjectJsonSerializer extends JsonSerializer[IndexableRootObje
           gen.writeStartObject()
           gen.writeStringField("nodeId", id)
 
-          gen.writeRaw(element._2)
+          writeRawObjectFields(gen, element._2)
 
           gen.writeEndObject()
 
@@ -132,7 +138,7 @@ class IndexableRootObjectJsonSerializer extends JsonSerializer[IndexableRootObje
           gen.writeObjectFieldStart(obj.name)
           gen.writeStringField("nodeId", id)
 
-          gen.writeRaw(element._2)
+          writeRawObjectFields(gen, element._2)
 
           gen.writeEndObject()
 

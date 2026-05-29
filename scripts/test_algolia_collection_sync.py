@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+import base64
 from pathlib import Path
 
 import algolia_collection_sync as sync
@@ -149,6 +150,52 @@ class AlgoliaCollectionSyncTest(unittest.TestCase):
             self.assertTrue(report["synced"])
             self.assertEqual(2, report["localCount"])
             self.assertEqual(["doc-child", "doc-target"], report["matchingDocumentDirs"])
+
+    def test_invalid_local_store_json_reports_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target_dir = root / "ras" / "doc-bad" / "100"
+            target_dir.mkdir(parents=True, exist_ok=True)
+            bad_record = target_dir / "bad.json"
+            bad_record.write_text('{"objectID": "obj-bad", collection: "broken"}', encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, f"Invalid JSON in {bad_record}"):
+                sync.compute_report(
+                    indexes_root=root,
+                    index_name="ras",
+                    collection_path="/db/apps/raskovnik-data/data/GE.RKMD",
+                    sample_limit=3,
+                    batch_size=1000,
+                    app_id=None,
+                    api_key=None,
+                    live_records_json=self.write_live_fixture(root, []),
+                )
+
+    def test_invalid_unrelated_dictionary_json_is_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target_dir = root / "ras" / self.base32_name("MZ.RGJS") / "100"
+            target_dir.mkdir(parents=True, exist_ok=True)
+            bad_record = target_dir / "bad.json"
+            bad_record.write_text('{"objectID": "obj-bad", collection: "broken"}', encoding="utf-8")
+
+            report = sync.compute_report(
+                indexes_root=root,
+                index_name="ras",
+                collection_path="/db/apps/raskovnik-data/data/GE.RKMD",
+                sample_limit=3,
+                batch_size=1000,
+                app_id=None,
+                api_key=None,
+                live_records_json=self.write_live_fixture(root, []),
+            )
+
+            self.assertTrue(report["synced"])
+            self.assertEqual(0, report["localCount"])
+
+    @staticmethod
+    def base32_name(value: str) -> str:
+        return base64.b32encode(value.encode("utf-8")).decode("ascii")
 
     @staticmethod
     def write_local_record(

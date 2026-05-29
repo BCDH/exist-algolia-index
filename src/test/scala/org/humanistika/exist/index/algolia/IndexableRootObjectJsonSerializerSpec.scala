@@ -54,6 +54,7 @@ class IndexableRootObjectJsonSerializerSpec extends Specification { def is = s2"
       be valid when only child text nodes are provided $e29
       be valid when only attributes are provided $e30
       be valid when only child text nodes and attributes are provided $e31
+      be valid when no child text nodes or attributes are provided $e32
 """
 
   def e1 = {
@@ -320,6 +321,18 @@ class IndexableRootObjectJsonSerializerSpec extends Specification { def is = s2"
     val indexableRootObject = IndexableRootObject("/db/a1", 6, 53, None, None, Some("1"), None, objects)
     serializeJson(indexableRootObject) mustEqual
       """{"objectID":"6/53/1","collection":"/db/a1","documentID":53,"obj1":{"nodeId":"1.1","type":"something","#text":"hello"}}""".stripMargin
+  }
+
+  def e32 = {
+    val dom1 = dom("""<parts><w><x/></w></parts>""")
+    val elem = firstElem(dom1, "x").get
+    val elem1_kv = new ElementKV(new QName("x"), serializeElementForObject("obj1", Map.empty, Map.empty)(elem).valueOr(ts => throw ts.head))
+    val objects = Seq(Right(IndexableObject("obj1", Seq(
+      IndexableValue("1.1", Left(elem1_kv))
+    ))))
+    val indexableRootObject = IndexableRootObject("/db/a1", 6, 53, None, None, Some("1"), None, objects)
+    serializeJson(indexableRootObject) mustEqual
+      """{"objectID":"6/53/1","collection":"/db/a1","documentID":53,"obj1":{"nodeId":"1.1"}}""".stripMargin
   }
 
   private def serializeJson(indexableRootObject: IndexableRootObject): String = {

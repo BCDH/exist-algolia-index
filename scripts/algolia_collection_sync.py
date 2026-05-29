@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 
 import argparse
+import base64
+import binascii
 import json
 import math
 import os
@@ -51,12 +53,39 @@ def latest_timestamp_dir(document_dir: Path) -> Optional[Path]:
 
 
 def read_json_file(path: Path) -> Dict[str, Any]:
-    with path.open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {path}: {exc}") from exc
 
 
 def is_visible_json_file(path: Path) -> bool:
     return path.is_file() and path.suffix == ".json" and not path.name.startswith(".")
+
+
+def decoded_base32_name(name: str) -> Optional[str]:
+    try:
+        return base64.b32decode(name, casefold=True).decode("utf-8")
+    except (binascii.Error, UnicodeDecodeError):
+        return None
+
+
+def target_dictionary_id(collection_path: str) -> Optional[str]:
+    last_segment = collection_path.rstrip("/").rsplit("/", 1)[-1]
+    return last_segment if "." in last_segment else None
+
+
+def document_dir_may_belong_to_collection(document_dir_name: str, collection_path: str) -> bool:
+    dictionary_id = target_dictionary_id(collection_path)
+    if dictionary_id is None:
+        return True
+
+    decoded_name = decoded_base32_name(document_dir_name)
+    if decoded_name is None:
+        return True
+
+    return decoded_name == dictionary_id or decoded_name.startswith(f"{dictionary_id}.")
 
 
 def local_record_matches_tree(record: Dict[str, Any], collection_path: str) -> bool:
@@ -94,6 +123,9 @@ def collect_local_state(
         return records_by_object_id, matching_document_dirs, matching_document_ids, {}
 
     for document_dir in sorted(path for path in visible_children(index_dir) if path.is_dir()):
+        if not document_dir_may_belong_to_collection(document_dir.name, collection_path):
+            continue
+
         timestamp_dir = latest_timestamp_dir(document_dir)
         if timestamp_dir is None:
             continue
@@ -302,7 +334,7 @@ def compute_report(
     app_id: Optional[str],
     api_key: Optional[str],
     live_records_json: Optional[Path],
-    status_json_path: Optional[Path],
+    status_json_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     (
         local_records_by_object_id,
