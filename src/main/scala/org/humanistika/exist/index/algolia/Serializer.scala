@@ -37,6 +37,37 @@ object Serializer {
   private lazy val serializerPool = SerializerPool.getInstance
   private lazy val transformerFactory: TransformerFactory = new net.sf.saxon.TransformerFactoryImpl
 
+  private[algolia] def removeWhitespaceOutsideJsonStrings(json: String): String = {
+    val compact = new java.lang.StringBuilder(json.length)
+    var inString = false
+    var escaped = false
+    var offset = 0
+
+    while(offset < json.length) {
+      val ch = json.charAt(offset)
+
+      if(inString) {
+        compact.append(ch)
+        if(escaped) {
+          escaped = false
+        } else if(ch == '\\') {
+          escaped = true
+        } else if(ch == '"') {
+          inString = false
+        }
+      } else if(ch == '"') {
+        compact.append(ch)
+        inString = true
+      } else if(ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') {
+        compact.append(ch)
+      }
+
+      offset += 1
+    }
+
+    compact.toString
+  }
+
   def serializeElementForAttribute(element: Element) : Either[Seq[Throwable], String] = serializeAsText(element)
 
   def serializeElementForObject(objName: String, serializerProperties: Map[String, String], typeMappings: Map[NodePath, (LiteralTypeConfig.LiteralTypeConfig, Option[Name])])(element: Element) : Either[Seq[Throwable], String] = {
@@ -64,8 +95,8 @@ object Serializer {
         tmp = tmp.substring(0, tmp.length - 1)
       }
 
-      //replace all whitespace that is not between quotes
-      tmp = tmp.replaceAll("""\s+(?=([^"]*"[^"]*")*[^"]*$)""", "")    //TODO(AR) this is only needed until JSONWriter in exist adheres to indent=no
+      // remove JSON whitespace outside string values without recursively scanning the remaining input
+      tmp = removeWhitespaceOutsideJsonStrings(tmp)
 
       tmp
     }
