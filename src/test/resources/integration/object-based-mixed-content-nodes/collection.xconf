@@ -13,7 +13,7 @@
           </namespaceMappings>
           <index name="raskovnik-test-integration-object-based-mixed-content-nodes" documentId="/tei:TEI/@xml:id">
             <rootObject path="/tei:TEI/tei:text/tei:body/tei:div/tei:entryFree" nodeId="@xml:id">
-              <object name="e-e" path="tei:etym"/>
+              <object name="e" path="." projection="etym-languages"/>
             </rootObject>
           </index>
         </algolia>

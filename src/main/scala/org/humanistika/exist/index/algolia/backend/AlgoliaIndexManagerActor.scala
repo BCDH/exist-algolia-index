@@ -22,7 +22,7 @@ import akka.pattern.pipe
 import com.algolia.search.{APIClient, ApacheAPIClientBuilder, Index}
 import org.humanistika.exist.index.algolia.{CollectionPath, DocumentId, IndexName, IndexableRootObject, LocalIndexableRootObject, UserSpecifiedDocumentId, readObjectId}
 import org.humanistika.exist.index.algolia.AlgoliaIndex.{Authentication, DEFAULT_BATCH_SIZE, IndexingSettings}
-import org.humanistika.exist.index.algolia.IndexableRootObjectJsonSerializer.{COLLECTION_PATH_FIELD_NAME, DOCUMENT_ID_FIELD_NAME}
+import org.humanistika.exist.index.algolia.IndexableRootObjectJsonSerializer.{COLLECTION_PATH_FIELD_NAME, DOCUMENT_ID_FIELD_NAME, ETYMOLOGY_LANGUAGES_FACET_FIELD_NAME}
 import AlgoliaIndexActor._
 import IncrementalIndexingManagerActor.{AlgoliaCollectionDeletesFailed, AlgoliaCollectionDeletesSucceeded, AlgoliaRemoveForCollectionFailed, AlgoliaRemoveForCollectionSucceeded, ConfigureIndex, DropIndexes, IndexChanges, RemoveForCollection, RemoveForDocument}
 import com.algolia.search.exceptions.{AlgoliaHttpException, AlgoliaHttpRetriesException}
@@ -146,7 +146,8 @@ class AlgoliaIndexManagerActor(indexingStatusStore: IndexingStatusStore) extends
         DOCUMENT_ID_FIELD_NAME)
       val newAttributesForFaceting = addFacetAttribute(attributesForFaceting,
         COLLECTION_PATH_FIELD_NAME,
-        DOCUMENT_ID_FIELD_NAME)
+        DOCUMENT_ID_FIELD_NAME,
+        ETYMOLOGY_LANGUAGES_FACET_FIELD_NAME)
       indexSettings.setSearchableAttributes(newSearchableAttributes.asJava)
       indexSettings.setAttributesForFaceting(newAttributesForFaceting.asJava)
       index.setSettings(indexSettings)

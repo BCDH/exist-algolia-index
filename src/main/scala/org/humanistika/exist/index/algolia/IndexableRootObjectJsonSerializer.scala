@@ -30,6 +30,7 @@ object IndexableRootObjectJsonSerializer {
   val COLLECTION_PATH_FIELD_NAME = "collection"
   val DOCUMENT_ID_FIELD_NAME = "documentID"
   val RECORD_VISIBLE_BY_FIELD_NAME = "visible_by"
+  val ETYMOLOGY_LANGUAGES_FACET_FIELD_NAME = "e.langs"
 }
 
 class IndexableRootObjectJsonSerializer extends JsonSerializer[IndexableRootObject] {
@@ -113,6 +114,17 @@ class IndexableRootObjectJsonSerializer extends JsonSerializer[IndexableRootObje
   }
 
   private def serializeObject(obj: IndexableObject, gen: JsonGenerator, serializers: SerializerProvider) {
+
+    if (obj.compactFields.nonEmpty) {
+      gen.writeObjectFieldStart(obj.name)
+      obj.compactFields.toSeq.sortBy(_._1).foreach { case (name, values) =>
+        gen.writeArrayFieldStart(name)
+        values.foreach(value => gen.writeString(value))
+        gen.writeEndArray()
+      }
+      gen.writeEndObject()
+      return
+    }
 
     if(obj.values.size > 1) {
       gen.writeArrayFieldStart(obj.name)

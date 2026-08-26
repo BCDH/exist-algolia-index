@@ -13,6 +13,16 @@
     </xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="currentRootObjectPathType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="."/>
+    </xs:restriction>
+  </xs:simpleType>
+
+  <xs:simpleType name="absoluteElementPathOrCurrentRootObjectPathType">
+    <xs:union memberTypes="c:absoluteElementPathWithPredicateType c:currentRootObjectPathType"/>
+  </xs:simpleType>
+
   <xs:simpleType name="absoluteAttributePathType">
     <xs:restriction base="xs:string">
       <xs:pattern value="/|(//?[0-9a-zA-Z]+(:[0-9a-zA-Z]+)?)+/@[0-9a-zA-Z]+(:[0-9a-zA-Z]+)?"/>
@@ -65,6 +75,10 @@
 
   <xs:attributeGroup name="absoluteElementPathWithPredicate">
     <xs:attribute name="path" use="required" type="c:absoluteElementPathWithPredicateType"/>
+  </xs:attributeGroup>
+
+  <xs:attributeGroup name="absoluteElementPathOrCurrentRootObjectPath">
+    <xs:attribute name="path" use="required" type="c:absoluteElementPathOrCurrentRootObjectPathType"/>
   </xs:attributeGroup>
 
   <xs:attributeGroup name="absoluteElementPathOrRelativeAttributePath">
@@ -168,9 +182,20 @@
         <xs:element ref="c:mapping" minOccurs="0" maxOccurs="unbounded"/>
       </xs:sequence>
       <xs:attributeGroup ref="c:name"/>
-      <xs:attributeGroup ref="c:absoluteElementPathWithPredicate"/>
+      <xs:attributeGroup ref="c:absoluteElementPathOrCurrentRootObjectPath"/>
+      <xs:attribute name="projection" use="optional" type="c:objectProjectionType">
+        <xs:annotation>
+          <xs:documentation>A compact, entry-level object projection. Projected objects use path=&quot;.&quot; and never serialize the selected XML subtree.</xs:documentation>
+        </xs:annotation>
+      </xs:attribute>
     </xs:complexType>
   </xs:element>
+
+  <xs:simpleType name="objectProjectionType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="etym-languages"/>
+    </xs:restriction>
+  </xs:simpleType>
 
   <xs:element name="attribute">
     <xs:complexType>

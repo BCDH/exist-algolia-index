@@ -464,7 +464,10 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
     if (elementRootObjects.nonEmpty) {
       // index them
       elementRootObjects
-        .foreach(partialRootObject => index(partialRootObject.indexName, partialRootObject.indexable.copy(userSpecifiedDocumentId = getUserSpecifiedDocumentIdOrWarn(partialRootObject.indexName), userSpecifiedVisibleBy = getUserSpecifiedVisibleByOrWarn(partialRootObject.indexName), userSpecifiedNodeId = getUserSpecifiedNodeIdOrWarn(partialRootObject.indexName, pathClone))))
+        .foreach { partialRootObject =>
+          val projectedIndexable = addProjectedObjects(partialRootObject, element)
+          index(partialRootObject.indexName, projectedIndexable.copy(userSpecifiedDocumentId = getUserSpecifiedDocumentIdOrWarn(partialRootObject.indexName), userSpecifiedVisibleBy = getUserSpecifiedVisibleByOrWarn(partialRootObject.indexName), userSpecifiedNodeId = getUserSpecifiedNodeIdOrWarn(partialRootObject.indexName, pathClone)))
+        }
 
       // finished... so remove them from the map of things we are processing
       this.processing = processing.view.filterKeys(_ != pathClone).toMap
@@ -904,6 +907,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
       val attributes: Seq[IndexableAttribute] = attributesConfig.map(attrConfig => IndexableAttribute(attrConfig.getName, Seq(IndexableValue(nodeIdStr(node), toInMemory(node, serializeElementForAttribute))), typeOrDefault(attrConfig.getType)))
 
       val objectsConfig = partialRootObject.config.getObject.asScala.toSeq
+        .filter(objConf => Option(objConf.getProjection).isEmpty)
         .filter(objConf => nodePathAndPredicatesMatch(asNamedNode(node))(asNodePathWithPredicates(partialRootObject.config.getPath, objConf.getPath)))
       val objects: Seq[IndexableObject] = objectsConfig.map(objectConfig => IndexableObject(objectConfig.getName, Seq(IndexableValue(nodeIdStr(node), toInMemory(node, serializeElementForObject(objectConfig.getName, toScalaProperties(Option(objectConfig.getSerializer).flatMap(s => Option(s.getProperties))), getObjectMappings(objectConfig)))))))
 
@@ -914,6 +918,24 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
 
         this.processing = this.processing + (rootObjectNodePath -> newPartialRootObjects)
       }
+    }
+  }
+
+  private def addProjectedObjects(partialRootObject: PartialRootObject, rootElement: ElementImpl): IndexableRootObject = {
+    val compactObjects = partialRootObject.config.getObject.asScala.toSeq.flatMap { objectConfig =>
+      Option(objectConfig.getProjection).flatMap {
+        case org.exist_db.collection_config._1.ObjectProjectionType.ETYM_LANGUAGES =>
+          val languages = EtymLanguageProjection.languages(rootElement.toInMemory(broker))
+          if (languages.nonEmpty) Some(IndexableObject(objectConfig.getName, Seq.empty, Map("langs" -> languages))) else None
+      }
+    }
+
+    if (compactObjects.isEmpty) {
+      partialRootObject.indexable
+    } else {
+      partialRootObject.indexable.copy(
+        children = partialRootObject.indexable.children ++ compactObjects.map(objectValue => Right(objectValue): IndexableAttributeOrObject)
+      )
     }
   }
 

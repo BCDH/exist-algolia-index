@@ -10,7 +10,11 @@ import scala.util.Using
 
 object DOMHelper {
 
-  private lazy val documentBuilderFactory = DocumentBuilderFactory.newInstance()
+  private lazy val documentBuilderFactory = {
+    val factory = DocumentBuilderFactory.newInstance()
+    factory.setNamespaceAware(true)
+    factory
+  }
 
   def dom(xml: String) : Document = {
     val documentBuilder = documentBuilderFactory.newDocumentBuilder()

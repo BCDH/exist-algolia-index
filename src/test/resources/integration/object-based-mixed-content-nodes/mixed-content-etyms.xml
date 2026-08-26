@@ -35,6 +35,12 @@
                         <lang value="de">нем.</lang>
                         <mentioned xml:lang="de">fake German word</mentioned>
                     </etym>
+                    <sense>
+                        <etym>
+                            <cit type="etymon"><form xml:lang="TR"><orth>küçük</orth></form></cit>
+                            <foreign xml:lang="fr">French prose is not language-facet evidence.</foreign>
+                        </etym>
+                    </sense>
                     ]
                     <gramGrp>
                         <pos>m.</pos>

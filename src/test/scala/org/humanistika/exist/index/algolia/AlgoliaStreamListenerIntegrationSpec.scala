@@ -529,8 +529,12 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
 
       expectMsg(Authentication("some-application-id", "some-admin-api-key"))
       expectMsg(StartDocument(indexName, collectionId, docId))
-      assertAdd(expectMsgType[Add])(indexName, collectionPath, collectionId, docId, Some(userSpecifiedDocId), None, Some("3.5.2.2.4"), Some("VSK.SR.баба2"), Seq(
-        Right(("e-e", Seq("3.5.2.2.4.8", "3.5.2.2.4.10", "3.5.2.2.4.12", "3.5.2.2.4.14")))))
+      val add = expectMsgType[Add]
+      assertAdd(add)(indexName, collectionPath, collectionId, docId, Some(userSpecifiedDocId), None, Some("3.5.2.2.4"), Some("VSK.SR.баба2"), Seq(
+        Right(("e", Seq.empty))))
+      add.indexableRootObject.children.collect {
+        case Right(indexableObject) if indexableObject.name == "e" => indexableObject.compactFields
+      } mustEqual Seq(Map("langs" -> Seq("de", "en", "tr")))
       expectMsg(FinishDocument(indexName, Some(userSpecifiedDocId), collectionId, docId))
     }
 

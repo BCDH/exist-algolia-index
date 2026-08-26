@@ -109,6 +109,23 @@ The XML Schema file [exist-algolia-index-config.xsd](https://github.com/BCDH/exi
 
 An `object` represents a JSON object, and this is where things become fun, we basically serialize the XML node pointed to by the "path" attribute on the "object" element to a JSON equivalent. This allows you to create highly complex and structured objects in the Algolia index from your XML.
 
+### Compact object projections
+
+An object with a `projection` is computed from the current `rootObject` rather
+than serializing XML. The current projection is `etym-languages`:
+
+```xml
+<object name="e" path="." projection="etym-languages"/>
+```
+
+It is intended for TEI entry roots. It emits `{"e":{"langs":[...]}}` only
+when it finds valid etymological language evidence: `lang/@value` or a direct
+`cit[@type='etymon']/form/@xml:lang` below an `<etym>`. It omits raw XML,
+etymological prose, and legacy `foreign` or `mentioned` markup. The field is a
+language-material facet, not a direct-borrowing assertion. Deploy a plugin that
+supports the projection before deploying a collection configuration that uses
+it, then reindex through the normal eXist workflow.
+
 The `name` attribute that is available on the "attribute" and "object" elements allows you to set the name of the field in the JSON object of the Algolia index, this means that name names of your data fields can be different in Algolia to eXist if you wish.
 
 ### Reindexing Existing Data

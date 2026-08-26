@@ -57,7 +57,11 @@ package object algolia {
 
   @JsonSerialize(using=classOf[IndexableRootObjectJsonSerializer]) case class IndexableRootObject(collectionPath: CollectionPath, collectionId: CollectionId, documentId: DocumentId, userSpecifiedDocumentId: Option[UserSpecifiedDocumentId], userSpecifiedVisibleBy: Option[UserSpecifiedVisibleBy], nodeId: Option[String], userSpecifiedNodeId: Option[UserSpecifiedNodeId], children: Seq[Either[IndexableAttribute, IndexableObject]])
   case class IndexableAttribute(name: Name, values: IndexableValues, literalType: LiteralTypeConfig.LiteralTypeConfig)
-  case class IndexableObject(name: Name, values: IndexableValues)
+  /**
+    * A configured XML object, or a compact projection assembled from a root
+    * object. Compact fields deliberately omit node identifiers and source XML.
+    */
+  case class IndexableObject(name: Name, values: IndexableValues, compactFields: Map[Name, Seq[String]] = Map.empty)
 
   type IndexableValues = Seq[IndexableValue]
   case class IndexableValue(id: String, value: ElementOrAttributeKV)
