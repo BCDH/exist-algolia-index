@@ -14,6 +14,12 @@ This repo builds the eXist-db Algolia index plugin:
 
 Do not print secrets from `.env`, eXist `conf.xml`, SSH commands, Docker env, or Algolia API headers in final answers. If command output includes secrets, summarize without repeating them.
 
+## Local development eXist-db policy
+
+Local development eXist-db installations must not install or enable this plugin. Before local Raskovnik installation or reindexing, confirm that legacy Algolia module declarations, startup dependencies, and runtime plugin JARs have been removed. Do not invoke Algolia synchronization, replay, reconciliation, or plugin smoke tests against the local development database, and do not require local plugin status checks. `scripts/exist-local.sh` is legacy plugin installation/test tooling, not routine development setup.
+
+After confirming plugin absence, use `RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1` for local backend install and verification commands. Ordinary plugin unit tests and assembly builds do not authorize installing the resulting JAR into local eXist. Staging and production retain their plugin installation, indexing, and verification requirements.
+
 ## Core Commands
 
 Run these from this repo unless noted.
@@ -58,7 +64,7 @@ The build uses `javacOptions ++= Seq("--release", "8")`, while CI validates with
 
 The main plugin install/test helpers are:
 
-- `scripts/exist-local.sh`
+- `scripts/exist-local.sh` is legacy tooling and must not target the local development database.
 - `scripts/exist-stage.sh`
 - `scripts/exist-stage-remote.sh`
 - `scripts/exist-production-hotpatch.sh`
@@ -91,7 +97,7 @@ States:
 - `degraded`: Algolia write/delete failed; retry/reindex is needed.
 - `stale_local_store`: the plugin could not derive collection-delete object IDs from the local store.
 
-Local and staging helper verification should fail when `status.json` contains `degraded` or `stale_local_store`. Missing `status.json` is intentionally treated as OK for first installs and older deployments.
+Staging and production verification should fail when `status.json` contains `degraded` or `stale_local_store`. Missing `status.json` is intentionally treated as OK for first installs and older deployments. Local development does not install the plugin or require its status file.
 
 In addition to `status.json`, the helper scripts now expose explicit live-vs-local verification and recovery commands:
 
@@ -191,10 +197,10 @@ Important files:
 Common backend commands:
 
 ```sh
-./scripts/exist-local.sh run
-./scripts/exist-local.sh verify-state
-./scripts/exist-local.sh --dict MBRT.RDG run
-./scripts/exist-local.sh --all-dicts run
+RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1 ./scripts/exist-local.sh run
+RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1 ./scripts/exist-local.sh verify-state
+RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1 ./scripts/exist-local.sh --dict MBRT.RDG run
+RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1 ./scripts/exist-local.sh --all-dicts run
 ./scripts/exist-remote.sh verify-state --env staging
 ./scripts/exist-remote.sh run --env staging
 ./scripts/exist-remote.sh --dict MBRT.RDG run --env staging
