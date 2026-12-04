@@ -292,7 +292,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
       case _ => // do nothing
     }
 
-    super.attribute(transaction, attrib, pathClone)
+    super.attribute(transaction, attrib, path)
   }
 
 
@@ -300,6 +300,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
     val pathClone = path.duplicate
     // update any userSpecifiedVisibleIds which we haven't yet completed and that match this element path
     updateUserSpecifiedVisibleIds(pathClone, text)
+    super.characters(transaction, text, path)
   }
 
   override def endElement(transaction: Txn, element: ElementImpl, path: NodePath) {
