@@ -25,8 +25,10 @@ import org.exist.storage.{BrokerPool, DBBroker}
 import org.w3c.dom.Element
 import AlgoliaIndex._
 import akka.actor.{ActorRef, ActorSystem, Props}
-import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor
+import org.humanistika.exist.index.algolia.backend.{DocumentIndexJobs, IncrementalIndexingManagerActor}
 import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.DropIndexes
+import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.RemoveForDocument
+import org.exist.storage.txn.Txn
 
 import scala.collection.JavaConverters._
 import scala.concurrent.Await
@@ -57,16 +59,37 @@ object AlgoliaIndex {
   * @param _system allows us to inject an ActorSystem for our tests
   * @param _incrementalIndexingManagerActor allows us to inject a TestKit ActorRef for our Tests
   */
-class AlgoliaIndex(_system: Option[ActorSystem] = None, _incrementalIndexingManagerActor: Option[ActorRef] = None) extends AbstractIndex {
+class AlgoliaIndex(_system: Option[ActorSystem] = None, _incrementalIndexingManagerActor: Option[ActorRef] = None,
+                   private[algolia] val testCommittedJobs: Boolean = false) extends AbstractIndex {
   private var system: Option[ActorSystem] = None
   private var incrementalIndexingManagerActor: Option[ActorRef] = None
   private var apiAuthentication: Option[Authentication] = None
+  @volatile private var documentJobs: Option[DocumentIndexJobs] = None
+
+  private[algolia] def deferDocument(transaction: Txn, uri: String, removed: Seq[RemoveForDocument] = Seq.empty): Boolean =
+    documentJobs.exists { jobs =>
+      jobs.submit(transaction, uri, removed)
+      true
+    }
+
+  private[algolia] def startDocumentJobs(): Unit = {
+    if (documentJobs.isEmpty && (_incrementalIndexingManagerActor.isEmpty || testCommittedJobs)) {
+      this.documentJobs = for (actor <- incrementalIndexingManagerActor; auth <- apiAuthentication)
+        yield new DocumentIndexJobs(this, getDataDir, auth.applicationId, actor)
+      this.documentJobs.foreach(_.start())
+    }
+  }
+
+  private[algolia] def stopDocumentJobs(): Unit = {
+    this.documentJobs.foreach(_.close())
+    this.documentJobs = None
+  }
 
   /**
     * Default constructor needed for use with eXist-db
     */
   def this() {
-    this(None, None)
+    this(None, None, false)
   }
 
   override def configure(pool: BrokerPool, dataDir: Path, config: Element) {
@@ -93,12 +116,14 @@ class AlgoliaIndex(_system: Option[ActorSystem] = None, _incrementalIndexingMana
     this.system = _system.orElse(Some(ActorSystem(DEFAULT_SYSTEM_NAME)))
     this.incrementalIndexingManagerActor = _incrementalIndexingManagerActor.orElse(system.map(_.actorOf(Props(classOf[IncrementalIndexingManagerActor], getDataDir), IncrementalIndexingManagerActor.ACTOR_NAME)))
     this.incrementalIndexingManagerActor.foreach(actor => apiAuthentication.foreach(auth => actor ! auth))
+    startDocumentJobs()
 
     // recommended by Algolia
     java.security.Security.setProperty("networkaddress.cache.ttl", "60")
   }
 
   override def close() {
+    stopDocumentJobs()
     system match {
       case Some(sys) =>
         import scala.concurrent.duration._

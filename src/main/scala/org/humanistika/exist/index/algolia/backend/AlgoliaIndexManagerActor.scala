@@ -25,6 +25,8 @@ import org.humanistika.exist.index.algolia.AlgoliaIndex.{Authentication, DEFAULT
 import org.humanistika.exist.index.algolia.IndexableRootObjectJsonSerializer.{COLLECTION_PATH_FIELD_NAME, DOCUMENT_ID_FIELD_NAME, ETYMOLOGY_LANGUAGES_FACET_FIELD_NAME}
 import AlgoliaIndexActor._
 import IncrementalIndexingManagerActor.{AlgoliaCollectionDeletesFailed, AlgoliaCollectionDeletesSucceeded, AlgoliaRemoveForCollectionFailed, AlgoliaRemoveForCollectionSucceeded, ConfigureIndex, DropIndexes, IndexChanges, RemoveForCollection, RemoveForDocument}
+import IncrementalIndexingManagerActor.{ConfirmableChanges, ConfirmableDocumentDeletion}
+import akka.actor.Status
 import com.algolia.search.exceptions.{AlgoliaHttpException, AlgoliaHttpRetriesException}
 import com.algolia.search.inputs.BatchOperation
 import com.algolia.search.inputs.batch.{BatchAddObjectOperation, BatchDeleteObjectOperation, BatchUpdateObjectOperation}
@@ -89,6 +91,18 @@ class AlgoliaIndexManagerActor(indexingStatusStore: IndexingStatusStore) extends
       }
       val indexActor = getOrCreatePerIndexActor(indexName)
       indexActor ! changes
+
+    case pending: ConfirmableChanges =>
+      scala.util.Try(getOrCreatePerIndexActor(pending.indexName)) match {
+        case scala.util.Success(actor) => actor ! pending
+        case scala.util.Failure(error) => pending.receipt ! Status.Failure(error)
+      }
+
+    case deletion: ConfirmableDocumentDeletion =>
+      scala.util.Try(getOrCreatePerIndexActor(deletion.operation.indexName)) match {
+        case scala.util.Success(actor) => actor ! deletion
+        case scala.util.Failure(error) => deletion.receipt ! Status.Failure(error)
+      }
 
     case rfd @ RemoveForDocument(indexName, documentId, userSpecifiedDocumentId, userSpecifiedVisibleBy) =>
       if(logger.isTraceEnabled) {
@@ -221,6 +235,8 @@ object AlgoliaIndexActor {
 
   private[algolia] sealed trait PendingOperation
   private case class BatchChanges(changes: Changes) extends PendingOperation
+  private case class ConfirmableBatch(changes: Changes, receipt: ActorRef) extends PendingOperation
+  private case class ConfirmableDelete(operation: DeleteDocument, receipt: ActorRef) extends PendingOperation
   private case class DeleteDocument(documentId: DocumentId, userSpecifiedDocumentId: Option[UserSpecifiedDocumentId]) extends PendingOperation
   private case class DeleteCollection(collectionPath: CollectionPath) extends PendingOperation
   private case object DeleteIndex extends PendingOperation
@@ -315,6 +331,12 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
       }
       enqueue(BatchChanges(changes))
 
+    case ConfirmableChanges(_, changes, receipt) =>
+      enqueue(ConfirmableBatch(changes, receipt))
+
+    case ConfirmableDocumentDeletion(operation, receipt) =>
+      enqueue(ConfirmableDelete(DeleteDocument(operation.documentId, operation.userSpecifiedDocumentId), receipt))
+
     case RemoveForDocument(_, documentId, userSpecifiedDocumentId, _) =>
       enqueue(DeleteDocument(documentId, userSpecifiedDocumentId))
 
@@ -328,6 +350,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
       logFailure(operation, batchLogMsgGroupId, t)
       markOperationDegraded(operation, t)
       operation match {
+        case ConfirmableBatch(_, receipt) => receipt ! Status.Failure(t)
+        case ConfirmableDelete(_, receipt) => receipt ! Status.Failure(t)
         case BatchChanges(changes) =>
           changes.collectionDeletionPath.foreach { collectionPath =>
             context.parent ! AlgoliaCollectionDeletesFailed(indexName, collectionPath, t)
@@ -343,6 +367,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
       logSuccess(operation, batchLogMsgGroupId, taskIds)
       markOperationCurrent(operation, taskIds.size)
       operation match {
+        case ConfirmableBatch(_, receipt) => receipt ! Status.Success(())
+        case ConfirmableDelete(_, receipt) => receipt ! Status.Success(())
         case BatchChanges(changes) =>
           changes.collectionDeletionPath.foreach { collectionPath =>
             context.parent ! AlgoliaCollectionDeletesSucceeded(indexName, collectionPath)
@@ -394,6 +420,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def execute(operation: PendingOperation, effectiveBatchSize: Int): Seq[Long] = operation match {
+    case ConfirmableBatch(changes, _) => executeBatchChanges(changes, effectiveBatchSize)
+    case ConfirmableDelete(operation, _) => execute(operation, effectiveBatchSize)
     case BatchChanges(changes) =>
       executeBatchChanges(changes, effectiveBatchSize)
 
@@ -460,6 +488,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def operationDescription(operation: PendingOperation): String = operation match {
+    case ConfirmableBatch(changes, _) => operationDescription(BatchChanges(changes))
+    case ConfirmableDelete(operation, _) => operationDescription(operation)
     case BatchChanges(changes) => s"batch documentId=${changes.documentId}"
     case DeleteDocument(documentId, userSpecifiedDocumentId) => s"delete documentId=$documentId userSpecifiedDocumentId=$userSpecifiedDocumentId"
     case DeleteCollection(collectionPath) => s"delete collectionPath=$collectionPath"
@@ -467,6 +497,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def operationType(operation: PendingOperation): String = operation match {
+    case ConfirmableBatch(_, _) => IndexingStatusStore.BATCH_WRITE
+    case ConfirmableDelete(_, _) => IndexingStatusStore.DOCUMENT_DELETE
     case BatchChanges(_) => IndexingStatusStore.BATCH_WRITE
     case DeleteDocument(_, _) => IndexingStatusStore.DOCUMENT_DELETE
     case DeleteCollection(_) => IndexingStatusStore.COLLECTION_DELETE
@@ -494,6 +526,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
     )
 
   private def markOperationCurrent(operation: PendingOperation, batchChunks: Int): Unit = operation match {
+    case ConfirmableBatch(changes, _) => markOperationCurrent(BatchChanges(changes), batchChunks)
+    case ConfirmableDelete(operation, _) => markOperationCurrent(operation, batchChunks)
     case BatchChanges(changes) =>
       val collections = batchCollections(changes)
       val counts = mutationCounts(changes, batchChunks)
@@ -511,6 +545,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def markOperationDegraded(operation: PendingOperation, error: Throwable): Unit = operation match {
+    case ConfirmableBatch(changes, _) => markOperationDegraded(BatchChanges(changes), error)
+    case ConfirmableDelete(operation, _) => markOperationDegraded(operation, error)
     case BatchChanges(changes) =>
       val collections = batchCollections(changes)
       if (collections.isEmpty) {
@@ -527,6 +563,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def logStart(operation: PendingOperation, batchLogMsgGroupId: BatchLogMsgGroupId): Unit = operation match {
+    case ConfirmableBatch(changes, _) => logStart(BatchChanges(changes), batchLogMsgGroupId)
+    case ConfirmableDelete(operation, _) => logStart(operation, batchLogMsgGroupId)
     case BatchChanges(changes) =>
       logger.info(s"Sending changes (msgId=$batchLogMsgGroupId) (additions=${changes.additions.size} updates=${changes.updates.size} deletions=${changes.deletions.size} batchSize=$batchSize) to Algolia for documentId=${changes.documentId} in index: $indexName")
     case DeleteDocument(documentId, userSpecifiedDocumentId) =>
@@ -538,6 +576,8 @@ class AlgoliaIndexActor(indexName: IndexName, algoliaIndexClient: AlgoliaIndexCl
   }
 
   private def logSuccess(operation: PendingOperation, batchLogMsgGroupId: BatchLogMsgGroupId, taskIds: Seq[Long]): Unit = operation match {
+    case ConfirmableBatch(changes, _) => logSuccess(BatchChanges(changes), batchLogMsgGroupId, taskIds)
+    case ConfirmableDelete(operation, _) => logSuccess(operation, batchLogMsgGroupId, taskIds)
     case BatchChanges(changes) =>
       logger.info(s"Sent changes (msgId=$batchLogMsgGroupId) taskIds=${taskIds.mkString(",")} for documentId=${changes.documentId} in index: $indexName to Algolia")
     case DeleteDocument(documentId, userSpecifiedDocumentId) =>

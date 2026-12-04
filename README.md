@@ -132,6 +132,10 @@ The `name` attribute that is available on the "attribute" and "object" elements 
 
 Installing or updating the plugin does not by itself upload already-present XML documents to Algolia. After installation, reindex each configured collection in eXist so the configured `rootObject`s are serialized and pushed to Algolia.
 
+After the XML transaction commits, the plugin checks the stored resource and its effective Algolia rules against the last acknowledged snapshot. Identical writes and reindexes reuse that snapshot. Changed documents are extracted from committed XML, and failed deliveries retain their pending batches for retry after restart. The deployment verification command waits for the collection's queued work before comparing local and live records.
+
+Use `./scripts/exist-stage.sh reindex-collection --force /db/apps/raskovnik-data/data/MBRT.RDG` to force a new extraction. Keep the `algolia-index/requests/` and `algolia-index/document-jobs/` directories with the local index store when backing up eXist.
+
 In general:
 
 - reindex the full configured collection for a first-time backfill

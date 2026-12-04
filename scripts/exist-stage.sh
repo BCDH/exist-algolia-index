@@ -43,7 +43,8 @@ Commands:
 Options:
   --skip-build     Reuse the existing local assembly JAR instead of rebuilding it.
   --skip-reindex   Skip the default post-install reindex step.
-  --force          With reconcile-collection, reindex even if sync already matches.
+  --force          With reindex-collection, re-extract unchanged dictionaries.
+                   With reconcile-collection, reindex even if sync already matches.
 
 Required environment for upload:
   EXIST_STAGE_HOST
@@ -315,6 +316,7 @@ run_remote_helper() {
   remote_env+=("ALGOLIA_SMOKE_INDEX_NAME=${EXIST_STAGE_ALGOLIA_SMOKE_INDEX_NAME:-}")
   remote_env+=("EXIST_REINDEX_COLLECTION=${EXIST_STAGE_REINDEX_COLLECTION:-}")
   remote_env+=("EXIST_SKIP_REINDEX=${skip_reindex}")
+  remote_env+=("ALGOLIA_DOCUMENT_QUEUE_TIMEOUT_SECONDS=${ALGOLIA_DOCUMENT_QUEUE_TIMEOUT_SECONDS:-1800}")
   remote_env+=("EXIST_SYNC_INSPECT_HINT_PREFIX=${EXIST_SYNC_INSPECT_HINT_PREFIX:-scripts/exist-stage.sh inspect-collection-sync}")
   remote_env+=("EXIST_SYNC_REPLAY_HINT_PREFIX=${EXIST_SYNC_REPLAY_HINT_PREFIX:-scripts/exist-stage.sh replay-collection-live}")
   remote_env+=("EXIST_SYNC_REFRESH_STATUS_HINT_PREFIX=${EXIST_SYNC_REFRESH_STATUS_HINT_PREFIX:-scripts/exist-stage.sh refresh-indexing-status}")
@@ -328,10 +330,10 @@ run_remote_helper() {
         remote_args+=("${collection_path}")
       fi
       ;;
-    reindex-collection|verify-collection-sync|inspect-collection-sync|replay-collection-live|refresh-indexing-status)
+    verify-collection-sync|inspect-collection-sync|replay-collection-live|refresh-indexing-status)
       remote_args+=("${collection_path}")
       ;;
-    reconcile-collection)
+    reindex-collection|reconcile-collection)
       if [[ "${force}" == "1" ]]; then
         remote_args+=(--force)
       fi
@@ -387,6 +389,7 @@ deploy_all() {
 
 reindex_remote_collection() {
   local collection_path=$1
+  local force=${2:-0}
 
   require_stage_prereqs
   require_stage_target
@@ -397,7 +400,7 @@ reindex_remote_collection() {
   fi
   prepare_remote_tree
   upload_helper_files
-  run_remote_helper reindex-collection "${collection_path}"
+  run_remote_helper reindex-collection "${collection_path}" 0 "${force}"
 }
 
 verify_remote_collection_sync() {
@@ -519,7 +522,7 @@ main() {
       upload_only "${skip_build}"
       ;;
     reindex-collection)
-      reindex_remote_collection "${collection_path}"
+      reindex_remote_collection "${collection_path}" "${force}"
       ;;
     verify-collection-sync)
       verify_remote_collection_sync "${collection_path}"

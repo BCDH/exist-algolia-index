@@ -38,7 +38,8 @@ Commands:
   help               Show this help message.
 
 Options:
-  --force            With reconcile-collection, reindex even if sync already matches.
+  --force            With reindex-collection, re-extract unchanged dictionaries.
+                     With reconcile-collection, reindex even if sync already matches.
 EOF
 }
 
@@ -506,6 +507,7 @@ run_smoke_test() {
     echo "Smoke reindex failed for ${SMOKE_COLLECTION_PATH}" >&2
     return 1
   fi
+  wait_for_document_index_jobs "${SMOKE_COLLECTION_PATH}" || return 1
 
   data_dir=$(resolve_remote_data_dir)
   local index_dir="${data_dir}/algolia-index/indexes/${SMOKE_INDEX_NAME}"
@@ -524,6 +526,7 @@ run_smoke_test() {
   algolia_summary=$(wait_for_algolia_smoke_upload "${SMOKE_INDEX_NAME}")
   echo "[remote] Smoke upload reached Algolia: ${algolia_summary}"
   client_query_admin "$(cleanup_smoke_resources_query)" >/dev/null
+  wait_for_document_index_jobs "${SMOKE_COLLECTION_PATH}" || return 1
   delete_algolia_index "${SMOKE_INDEX_NAME}"
   wait_for_algolia_index_deletion "${SMOKE_INDEX_NAME}"
 }
@@ -593,6 +596,7 @@ replay_collection_live() {
 
   require_collection_path "${collection_path}"
   require_container_running
+  wait_for_document_index_jobs "${collection_path}" || return 1
 
   data_dir=$(resolve_remote_data_dir)
   if host_data_dir=$(resolve_remote_host_data_dir); then
@@ -615,6 +619,7 @@ refresh_indexing_status() {
 
   require_collection_path "${collection_path}"
   require_container_running
+  wait_for_document_index_jobs "${collection_path}" || return 1
   if ! host_data_dir=$(resolve_remote_host_data_dir); then
     echo "Remote status refresh requires a host-mounted data directory." >&2
     return 1
@@ -639,6 +644,7 @@ remote_quarantine_collection_store() {
 
 verify_collection_sync() {
   local collection_path=$1
+  wait_for_document_index_jobs "${collection_path}" || return 1
   run_collection_sync_verification \
     "${collection_path}" \
     remote_collection_sync_report \
@@ -646,6 +652,58 @@ verify_collection_sync() {
     "${EXIST_SYNC_REPLAY_HINT_PREFIX:-scripts/exist-stage.sh replay-collection-live}" \
     "${EXIST_SYNC_REFRESH_STATUS_HINT_PREFIX:-scripts/exist-stage.sh refresh-indexing-status}"
 }
+
+wait_for_document_index_jobs() (
+  local collection_path=$1 data_dir scratch started deadline now
+  local timeout=${ALGOLIA_DOCUMENT_QUEUE_TIMEOUT_SECONDS:-1800}
+  require_collection_path "${collection_path}"
+  [[ "${timeout}" =~ ^[1-9][0-9]*$ ]] || return 1
+  data_dir=$(resolve_remote_data_dir)
+  scratch=$(mktemp -d)
+  trap 'rm -rf "${scratch}"' EXIT
+  started=$(date +%s)
+  deadline=$(( started + timeout ))
+  while true; do
+    rm -rf "${scratch}/requests"
+    if ! docker cp "${EXISTDB_CONTAINER_NAME}:${data_dir}/algolia-index/requests" "${scratch}/requests" 2>"${scratch}/error"; then
+      if grep -Fq 'Could not find the file' "${scratch}/error"; then return 0; fi
+      cat "${scratch}/error" >&2
+      return 1
+    fi
+    if python3 - "${scratch}/requests" "${collection_path}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+prefix = sys.argv[2].rstrip('/') + '/'
+for path in Path(sys.argv[1]).rglob('*.json'):
+    if json.loads(path.read_text(encoding='utf-8'))['uri'].startswith(prefix):
+        sys.exit(1)
+PY
+    then return 0; fi
+    now=$(date +%s)
+    if [[ "${now}" -ge "${deadline}" ]]; then
+      echo "Algolia indexing is still pending for ${collection_path}." >&2
+      return 1
+    fi
+    if (( (now - started) % 30 < ALGOLIA_SYNC_VERIFY_INTERVAL_SECONDS )); then
+      echo "[remote] Algolia indexing is still pending for ${collection_path}." >&2
+    fi
+    sleep "${ALGOLIA_SYNC_VERIFY_INTERVAL_SECONDS}"
+  done
+)
+
+force_collection_extraction() (
+  local collection_path=$1 data_dir scratch token
+  require_collection_path "${collection_path}"
+  data_dir=$(resolve_remote_data_dir)
+  scratch=$(mktemp -d)
+  trap 'rm -rf "${scratch}"' EXIT
+  token=$(python3 -c 'from uuid import uuid4; print(uuid4())')
+  printf '%s\n%s\n' "${collection_path%/}" "${token}" > "${scratch}/${token}"
+  chmod 644 "${scratch}/${token}"
+  docker cp "${scratch}/${token}" "${EXISTDB_CONTAINER_NAME}:${data_dir}/algolia-index/force-extraction/${token}"
+)
 
 reconcile_collection_sync() {
   local collection_path=$1
@@ -715,6 +773,7 @@ reindex_collection() {
   fi
 
   echo "[remote] Reindex completed for ${collection_path}"
+  wait_for_document_index_jobs "${collection_path}" || return 1
   verify_remote_indexing_status
 }
 
@@ -775,6 +834,7 @@ main() {
       require_prereqs
       require_secrets
       verify_runtime_has_algolia_plugin
+      if [[ "${force}" == 1 ]]; then force_collection_extraction "${collection_path}" || return 1; fi
       reindex_collection "${collection_path}"
       ;;
     verify-collection-sync)

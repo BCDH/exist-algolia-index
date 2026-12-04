@@ -190,7 +190,8 @@ object AlgoliaStreamListener {
   }
 }
 
-class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, incrementalIndexingActor: ActorRef) extends AbstractStreamListener {
+class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, incrementalIndexingActor: ActorRef,
+                            capture: Option[Any => Unit] = None) extends AbstractStreamListener {
 
   private val logger = Logger(classOf[AlgoliaStreamListener])
 
@@ -205,6 +206,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   private var userSpecifiedNodeIds: Map[(IndexName, NodePath), Option[UserSpecifiedNodeId]] = Map.empty
   private var missingUserSpecifiedNodeIdFallbacks: Map[(IndexName, NodePath), Int] = Map.empty
   private var indexedRootObjectCount: Int = 0
+  private var deferred = false
 
   case class ContextElement(name: QName, attributes: Map[QName, String])
   private val context: Deque[ContextElement] = new ArrayDeque[ContextElement]()
@@ -231,6 +233,12 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def startIndexDocument(transaction: Txn) {
+    deferred = capture.isEmpty && getWorker.getMode() == ReindexMode.STORE &&
+      Option(indexWorker.getIndex).exists(_.deferDocument(transaction, indexWorker.getDocument.getURI.toString))
+    if (deferred) {
+      super.startIndexDocument(transaction)
+      return
+    }
     this.missingUserSpecifiedNodeIdFallbacks = Map.empty
 
     // find any User Specified Document IDs that we need to complete
@@ -254,6 +262,10 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def startElement(transaction: Txn, element: ElementImpl, path: NodePath) {
+    if (deferred) {
+      super.startElement(transaction, element, path)
+      return
+    }
     val pathClone = path.duplicate
 
     // update the current context
@@ -270,6 +282,10 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def attribute(transaction: Txn, attrib: AttrImpl, path: NodePath) {
+    if (deferred) {
+      super.attribute(transaction, attrib, path)
+      return
+    }
     val pathClone = path.duplicate
     pathClone.addComponent(attrib.getQName)
 
@@ -297,6 +313,10 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
 
 
   override def characters(transaction: Txn, text: AbstractCharacterData, path: NodePath): Unit = {
+    if (deferred) {
+      super.characters(transaction, text, path)
+      return
+    }
     val pathClone = path.duplicate
     // update any userSpecifiedVisibleIds which we haven't yet completed and that match this element path
     updateUserSpecifiedVisibleIds(pathClone, text)
@@ -304,6 +324,10 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def endElement(transaction: Txn, element: ElementImpl, path: NodePath) {
+    if (deferred) {
+      super.endElement(transaction, element, path)
+      return
+    }
     getWorker.getMode() match {
       case ReindexMode.STORE =>
         val pathClone = path.duplicate
@@ -319,12 +343,17 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def endIndexDocument(transaction: Txn) {
+    if (deferred) {
+      deferred = false
+      super.endIndexDocument(transaction)
+      return
+    }
     getWorker.getMode() match {
       case ReindexMode.STORE =>
         endIndexDocumentForStore()
 
       case ReindexMode.REMOVE_ALL_NODES if(!replacingDocument) =>
-        removeForDocument()
+        removeForDocument(transaction)
 
       case _ => // do nothing
     }
@@ -400,11 +429,13 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   //def fold[LR, T](disjunction: Either[_ <: LR, _ <: LR], f: LR => T): T = disjunction.fold(f, f)
   def foldNode[T](node: ElementOrAttributeImpl, f: NodeImpl[_] => T): T = node.fold(f, f)
 
-  private def removeForDocument() = {
+  private def removeForDocument(transaction: Txn): Unit = {
     val docId = getWorker.getDocument.getDocId
-    for(indexName <- indexConfigs.keys) {
-      incrementalIndexingActor ! RemoveForDocument(indexName, docId, userSpecifiedDocumentIds.get(indexName).flatMap(_.value), userSpecifiedVisibleByIds.get(indexName).flatMap(_.value))
+    val removals = indexConfigs.keys.toVector.map { indexName =>
+      RemoveForDocument(indexName, docId, userSpecifiedDocumentIds.get(indexName).flatMap(_.value), userSpecifiedVisibleByIds.get(indexName).flatMap(_.value))
     }
+    if (!Option(indexWorker.getIndex).exists(_.deferDocument(transaction, indexWorker.getDocument.getURI.toString, removals)))
+      removals.foreach(incrementalIndexingActor ! _)
   }
 
   private def startIndexDocumentForStore() {
@@ -953,16 +984,17 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   private def getRootObjectConfigs(filter: RootObject => Boolean): Seq[(IndexName, RootObject)] = rootObjectConfigs.filter { case (_, rootObject) => filter(rootObject) }
 
   private def startIndexDocument(indexName: String, collectionId: CollectionId, documentId: DocumentId) {
-    incrementalIndexingActor ! StartDocument(indexName, collectionId, documentId)
+    capture.fold(incrementalIndexingActor ! StartDocument(indexName, collectionId, documentId))(_(StartDocument(indexName, collectionId, documentId)))
   }
 
   //INDEX IT!
   private def index(indexName: IndexName, indexableRootObject: IndexableRootObject) {
     indexedRootObjectCount += 1
-    incrementalIndexingActor ! Add(indexName, indexableRootObject)
+    capture.fold(incrementalIndexingActor ! Add(indexName, indexableRootObject))(_(Add(indexName, indexableRootObject)))
   }
 
   private def finishDocumentIndex(indexName: IndexName, userSpecifiedDocumentId: Option[String], userSpecifiedVisibleBy: Option[String], collectionId: CollectionId, documentId: DocumentId) {
-    incrementalIndexingActor ! FinishDocument(indexName, userSpecifiedDocumentId, collectionId, documentId)
+    capture.fold(incrementalIndexingActor ! FinishDocument(indexName, userSpecifiedDocumentId, collectionId, documentId))(
+      _(FinishDocument(indexName, userSpecifiedDocumentId, collectionId, documentId)))
   }
 }
