@@ -132,9 +132,9 @@ The `name` attribute that is available on the "attribute" and "object" elements 
 
 Installing or updating the plugin does not by itself upload already-present XML documents to Algolia. After installation, reindex each configured collection in eXist so the configured `rootObject`s are serialized and pushed to Algolia.
 
-After the XML transaction commits, the plugin checks the stored resource and its effective Algolia rules against the last acknowledged snapshot. Identical writes and reindexes reuse that snapshot. Changed documents are extracted from committed XML, and failed deliveries retain their pending batches for retry after restart. The deployment verification command waits for the collection's queued work before comparing local and live records.
+After the XML transaction commits, the plugin checks the stored resource and its effective Algolia rules against the last acknowledged snapshot. Identical writes and reindexes reuse that snapshot. A resource with no confirmed fingerprint takes the full extraction path. Changed documents are extracted from committed XML, and failed deliveries retain their pending batches for retry after restart. Deployment verification waits for the collection's queued work before comparing local and live records. `ALGOLIA_DOCUMENT_QUEUE_TIMEOUT_SECONDS` sets the queue wait, which defaults to 1800 seconds.
 
-Use `./scripts/exist-stage.sh reindex-collection --force /db/apps/raskovnik-data/data/MBRT.RDG` to force a new extraction. Keep the `algolia-index/requests/` and `algolia-index/document-jobs/` directories with the local index store when backing up eXist.
+Use `./scripts/exist-stage.sh reindex-collection --force /db/apps/raskovnik-data/data/MBRT.RDG` to re-extract the XML and submit any resulting record changes. If live Algolia has drifted and the local snapshot is healthy, use `replay-collection-live` after read-only diagnosis. Keep the `algolia-index/requests/` and `algolia-index/document-jobs/` directories with the local index store when backing up eXist.
 
 In general:
 
