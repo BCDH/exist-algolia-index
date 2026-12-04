@@ -157,22 +157,25 @@ Recent successful staging validation for the 1.1.3-SNAPSHOT candidate on 2026-05
 - `ras` index was queryable afterward and reported 84,846 hits.
 - The full reindex produced zero new `ras` additions; all real-index batches were `additions=0 updates=0 deletions=0`.
 
+## Workspace Git review
+
+When working in the `raskovnik-fullstack` workspace, use `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` as the source of truth for workspace membership. It currently lists `raskovnik-dictionaries`, `raskovnik-backend`, `raskovnik-frontend`, `dotfiles`, `exist-algolia-index`, and `raskovnik-language-registry`.
+
+- At the start of Raskovnik work and when resuming it, run `git status --short --branch`, `git worktree list`, and `git branch --verbose --verbose --no-abbrev` in each workspace repo. Check staged, unstaged, and untracked changes, branch upstreams and ahead/behind counts, and status in relevant linked worktrees. Read the target repo’s `AGENTS.md` before editing. Treat existing worktrees and changes as user-owned.
+- Fetch the appropriate remotes in repos relevant to the task before drawing conclusions about what needs to be pulled, pushed, or integrated. Compare with the intended base and upstream, which may be different branches. If a fetch is unavailable, state that the comparison uses cached refs. A branch without an upstream can still have a published counterpart.
+- Before implementing a fix, opening a branch, or assembling a release, review relevant local and remote topic and release branches, linked worktrees, and open PRs where applicable. Use `git merge-base --is-ancestor` for ancestry and `git log --left-right --cherry-mark --oneline <target>...<topic>` for equivalent patches with different commit IDs. Check the actual diff when the history is unclear.
+- Surface pending work early. Name the repo, source and target branches, relevant commits, and recommended action. Suggest a focused commit for ready local edits, a push for reviewed local-only commits, or a fast-forward pull for a clean behind-only branch. Recommend integrating relevant topic work by fast-forward when ancestry and local policy allow. For divergence, explain what each side contains and propose the repo’s approved integration method. Check whether a push triggers CI or deployment. Follow the repo’s own branch policy and existing user authorization for Git operations.
+- Before releasing and at handoff, recheck affected repos and dependencies. Verify which commits the tag or artifact contains and whether the intended refs are present remotely. Report which relevant work is committed, pushed, or integrated, and what is still pending.
+
 ## Raskovnik Orchestration
 
-From this repo, the current Raskovnik full stack lives under:
+Use the following paths for the other workspace repos from this checkout.
 
-```text
-../../ttasovac/
-```
-
-Before making edits in any sibling repo from that workspace, read the target
-repo's `AGENTS.md` first and follow its local workflow and build/deploy
-contract instead of patching generated output opportunistically.
-
-Main repos:
-
-- Backend/eXist data deploy repo: `../../ttasovac/raskovnik-backend`
-- Laravel frontend repo: `../../ttasovac/raskovnik-frontend`
+- `../../ttasovac/raskovnik-backend` owns eXist-db packages and deployments.
+- `../../ttasovac/raskovnik-dictionaries` owns dictionary source and the pcification pipeline.
+- `../../ttasovac/raskovnik-frontend` owns the Laravel frontend and admin UI.
+- `../../ttasovac/dotfiles` owns the fish infrastructure helpers and VS Code workspace configuration.
+- `../raskovnik-language-registry` owns the language registry source and XAR packaging.
 
 Useful operator shortcut:
 
@@ -267,14 +270,6 @@ Frontend staging deploy is artifact-based; server deploy normally unpacks a rele
 
 The sibling `raskovnik-backend` and `raskovnik-frontend` worktrees are often dirty when we work on multiple strands at the same time. Do not reset or checkout files there unless explicitly asked. If a temporary dictionary edit is needed for an indexing test, copy the exact file bytes to a temp backup first and restore them exactly afterward.
 
-Before release work, check:
-
-```sh
-git status --short --branch
-git -C ../../ttasovac/raskovnik-backend status --short --branch
-git -C ../../ttasovac/raskovnik-frontend status --short --branch
-```
-
 ## Release Guardrails
 
 Do not proceed with release tags, release commits, or GitHub Release publication until:
@@ -310,13 +305,7 @@ Release bump policy:
 
 ### Pre-Release Checklist
 
-1. Inspect all relevant worktrees and identify which changes are expected:
-
-   ```sh
-   git status --short --branch
-   git -C ../../ttasovac/raskovnik-backend status --short --branch
-   git -C ../../ttasovac/raskovnik-frontend status --short --branch
-   ```
+1. Run the workspace Git review and identify the expected changes and dependency versions for the release.
 
 2. Confirm `version.sbt` is still on the snapshot for the release candidate, for example `1.1.3-SNAPSHOT`.
 
