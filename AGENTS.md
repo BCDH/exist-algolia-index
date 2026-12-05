@@ -476,3 +476,7 @@ exist-algolia-index-assembly-X.Y.Z.jar
 If a release was created with the wrong notes or missing asset, prefer `gh release edit` or `gh release upload` for small corrections. Delete and recreate a release only when the maintainer explicitly approves it.
 
 Do not hotpatch production with staging variables. Production hotpatching goes through `scripts/exist-production-hotpatch.sh` with `EXIST_PRODUCTION_*` variables, and the durable fix is to bake the released plugin into the production image.
+
+## Guarded Raskovnik production handoff
+
+The [guarded production procedure](../../ttasovac/raskovnik-frontend/docs/existdb-server-runbook.md#guarded-production-updates) owns live plugin and image changes on production. Use the exact accepted image or guarded production maintenance flow. Do not run the legacy hotpatch or indexing mutators against live production. Staging mutations must also stop while staging is pinned. Read-only Algolia comparisons remain available.

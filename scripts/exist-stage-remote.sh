@@ -758,6 +758,21 @@ main() {
   done
 
   case "${command}" in
+    install-plugin|configure-plugin|configure-startup|reindex-collection|replay-collection-live|refresh-indexing-status|reconcile-collection|restart|verify|run)
+      case "${EXISTDB_CONTAINER_NAME}" in
+        existdb-stage)
+          source /usr/local/libexec/raskovnik-bridge-guard.sh
+          bridge_guard staging algolia-mutation
+          ;;
+        existdb-production)
+          echo 'Direct production plugin mutations are disabled. Use the guarded production release or eXist maintenance entry point.' >&2
+          return 1
+          ;;
+      esac
+      ;;
+  esac
+
+  case "${command}" in
     install-plugin)
       require_prereqs
       install_plugin
