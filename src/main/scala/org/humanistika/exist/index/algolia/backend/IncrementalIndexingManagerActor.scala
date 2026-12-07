@@ -33,6 +33,10 @@ object IncrementalIndexingManagerActor {
   case class Add(indexName: IndexName, indexableRootObject: IndexableRootObject)
   case class FinishDocument(indexName: IndexName, userSpecifiedDocumentId: Option[String], collectionId: CollectionId, documentId: DocumentId)
   case class IndexChanges(indexName: IndexName, changes: Changes)
+  private[algolia] case class DeliverChanges(indexName: IndexName, changes: Changes)
+  private[algolia] case class ConfirmableChanges(indexName: IndexName, changes: Changes, receipt: ActorRef)
+  private[algolia] case class DeliverDocumentDeletion(operation: RemoveForDocument)
+  private[algolia] case class ConfirmableDocumentDeletion(operation: RemoveForDocument, receipt: ActorRef)
   case class RemoveForDocument(indexName: IndexName, documentId: DocumentId, userSpecifiedDocumentId: Option[String], userSpecifiedVisibleBy: Option[String])
   case class RemoveForCollection(indexName: IndexName, collectionPath: String)
   case class RemovedCollection(indexName: IndexName, collectionPath: String)
@@ -80,6 +84,18 @@ class IncrementalIndexingManagerActor(dataDir: Path) extends Actor {
 
     case indexChanges @ IndexChanges(indexName, _) =>
       forwardOrQueue(indexName, indexChanges, algoliaIndexManagerActor)
+
+    case DeliverChanges(indexName, changes) =>
+      forwardOrQueue(indexName, ConfirmableChanges(indexName, changes, sender()), algoliaIndexManagerActor)
+
+    case changes: ConfirmableChanges =>
+      forwardOrQueue(changes.indexName, changes, algoliaIndexManagerActor)
+
+    case DeliverDocumentDeletion(operation) =>
+      forwardOrQueue(operation.indexName, ConfirmableDocumentDeletion(operation, sender()), algoliaIndexManagerActor)
+
+    case deletion: ConfirmableDocumentDeletion =>
+      forwardOrQueue(deletion.operation.indexName, deletion, algoliaIndexManagerActor)
 
     case RemovedCollection(indexName, collectionPath) =>
       blockedCollectionsByIndex = blockedCollectionsByIndex - indexName

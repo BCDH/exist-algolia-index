@@ -1,14 +1,14 @@
 package org.humanistika.exist.index.algolia
 
-import java.nio.file.{Path, Paths}
-import akka.actor.{ActorRef, ActorSystem}
+import java.nio.file.{Files, Path, Paths}
+import akka.actor.{ActorRef, ActorSystem, Status}
 import org.exist.collections.CollectionConfiguration
 import org.exist.indexing.IndexWorker
 import org.exist.storage.{BrokerPool, DBBroker, ScalaBrokerPoolBridge}
 import org.exist.util.{FileInputSource, MimeType}
 import org.exist.xmldb.XmldbURI
 import org.humanistika.exist.index.algolia.AlgoliaIndex.Authentication
-import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.{Add, FinishDocument, StartDocument}
+import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.{Add, DeliverChanges, FinishDocument, StartDocument}
 import org.specs2.mutable.Specification
 import org.w3c.dom.Element
 import AlgoliaStreamListenerIntegrationSpec._
@@ -16,6 +16,7 @@ import ExistAPIHelper._
 import cats.syntax.either._
 
 import scala.util.Using
+import scala.concurrent.duration._
 
 object AlgoliaStreamListenerIntegrationSpec {
   def getTestResource(filename: String): Path = Paths.get(classOf[AlgoliaStreamListenerIntegrationSpec].getClassLoader.getResource(filename).toURI)
@@ -32,6 +33,65 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
 
 
   "AlgoliaStreamListener when indexing a document" should {
+
+    "publish committed XML once and skip an identical write and reindex" in new AkkaTestkitSpecs2Support {
+      implicit val brokerPool: BrokerPool = getBrokerPool
+      val collection = XmldbURI.create("/db/test-fingerprint")
+      val algoliaIndex = createAndRegisterAlgoliaIndex(system, Some(testActor), committedJobs = true)
+      val fixture = getTestResource("integration/basic/VSK.TEST.xml")
+      storeCollectionConfig(algoliaIndex, collection, getTestResource("integration/basic/collection.xconf")) must beRight
+      storeTestDocument(algoliaIndex, collection, fixture)
+      expectMsgType[Authentication]
+      val first = expectMsgType[DeliverChanges](15.seconds)
+      first.changes.additions.size mustEqual 5
+      lastSender ! Status.Success(())
+      storeTestDocument(algoliaIndex, collection, fixture)
+      withBroker { broker =>
+        withTxn { txn =>
+          injectAlgoliaIndexWorkerIfNotPresent(broker, algoliaIndex)
+          broker.reindexCollection(txn, collection)
+        }
+      }
+      expectNoMessage(5.seconds)
+
+      val edited = Files.createTempFile("algolia-edited", ".xml")
+      try {
+        val xml = new String(Files.readAllBytes(fixture), java.nio.charset.StandardCharsets.UTF_8)
+        Files.write(edited, xml.replaceFirst("(?s)<entryFree.*?</entryFree>", "").getBytes(java.nio.charset.StandardCharsets.UTF_8))
+        withBroker { broker =>
+          withTxn { txn =>
+            injectAlgoliaIndexWorkerIfNotPresent(broker, algoliaIndex)
+            Using.resource(broker.getCollection(collection)) { stored =>
+              Using.resource(new FileInputSource(edited)) { source =>
+                broker.storeDocument(txn, XmldbURI.create("aborted.xml"), source, MimeType.XML_TYPE, stored)
+              }
+              throw new IllegalStateException("fixture abort")
+            }
+          }
+        }.flatMap(identity) must beLeft
+        expectNoMessage(3.seconds)
+        storeTestDocument(algoliaIndex, collection, edited)
+        val update = expectMsgType[DeliverChanges](15.seconds)
+        update.changes.deletions.size mustEqual 1
+        lastSender ! Status.Failure(new java.io.IOException("fixture offline"))
+        algoliaIndex.stopDocumentJobs()
+        algoliaIndex.startDocumentJobs()
+        val retry = expectMsgType[DeliverChanges](15.seconds)
+        retry.changes mustEqual update.changes
+        lastSender ! Status.Success(())
+        withBroker { broker =>
+          withTxn { txn =>
+            injectAlgoliaIndexWorkerIfNotPresent(broker, algoliaIndex)
+            Using.resource(broker.getCollection(collection)) { stored =>
+              stored.removeXMLResource(txn, broker, XmldbURI.create("VSK.TEST.xml"))
+            }
+          }
+        }.flatMap(identity) must beRight
+        val deletion = expectMsgType[DeliverChanges](15.seconds)
+        deletion.changes.deletions.size mustEqual 4
+        lastSender ! Status.Success(())
+      } finally Files.deleteIfExists(edited)
+    }
 
     "produce the correct actor messages for a basic index config" in new AkkaTestkitSpecs2Support {
 
@@ -590,10 +650,11 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
     actualChildren mustEqual children
   }
 
-  private def createAndRegisterAlgoliaIndex(system: ActorSystem, incrementalIndexingManagerActor: Option[ActorRef])(implicit brokerPool: BrokerPool): AlgoliaIndex = {
+  private def createAndRegisterAlgoliaIndex(system: ActorSystem, incrementalIndexingManagerActor: Option[ActorRef],
+                                           committedJobs: Boolean = false)(implicit brokerPool: BrokerPool): AlgoliaIndex = {
     val dataDir = brokerPool.getConfiguration.getProperty(ScalaBrokerPoolBridge.PROPERTY_DATA_DIR).asInstanceOf[Path]
     val indexModuleConfigElem = mockIndexModuleConfig()
-    val algoliaIndex = new AlgoliaIndex(Some(system), incrementalIndexingManagerActor)
+    val algoliaIndex = new AlgoliaIndex(Some(system), incrementalIndexingManagerActor, committedJobs)
     algoliaIndex.configure(brokerPool, dataDir, indexModuleConfigElem)
     brokerPool.getIndexManager.registerIndex(algoliaIndex)
     algoliaIndex

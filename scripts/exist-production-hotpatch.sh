@@ -37,7 +37,8 @@ Options:
   --skip-build        Reuse the existing local assembly JAR instead of rebuilding it.
   --skip-reindex      With run, skip reindexing production dictionary data after
                       smoke verification.
-  --force             With reconcile-collection, reindex even if sync already matches.
+  --force             With reindex-collection, re-extract unchanged dictionaries.
+                      With reconcile-collection, reindex even if sync already matches.
 
 Required environment for upload/run/reindex:
   EXIST_PRODUCTION_HOST
@@ -200,7 +201,9 @@ main() {
         echo "A collection path is required, e.g. /db/apps/raskovnik-data/data" >&2
         return 1
       fi
-      run_stage_wrapper reindex-collection "${collection_path}"
+      local args=(reindex-collection "${collection_path}")
+      if [[ "${force}" == 1 ]]; then args+=(--force); fi
+      run_stage_wrapper "${args[@]}"
       ;;
     verify-collection-sync)
       require_production_target
