@@ -144,6 +144,8 @@ In general:
 - reindex a narrower subcollection if your deployment replaced only part of the XML corpus and that subcollection has the relevant Algolia collection config
 - avoid reindexing broad parent collections unless they are the intended scope of the Algolia configuration
 
+Raskovnik's [in-place rollout plan](docs/vsk-in-place-rollout.md) records the VSK.SR crossover, the provisional ceiling, and the offline benchmark to repeat on the replacement server before changing deployment.
+
 ### Indexing Status
 
 The plugin writes deployment-readable indexing status to `algolia-index/status.json` under eXist's configured data directory. The status records are keyed by Algolia index and collection path where a collection is known.
