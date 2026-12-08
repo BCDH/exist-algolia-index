@@ -66,6 +66,8 @@ class AlgoliaIndex(_system: Option[ActorSystem] = None, _incrementalIndexingMana
   private var apiAuthentication: Option[Authentication] = None
   @volatile private var documentJobs: Option[DocumentIndexJobs] = None
 
+  private[algolia] def hasCommittedJobs: Boolean = documentJobs.nonEmpty
+
   private[algolia] def deferDocument(transaction: Txn, uri: String, removed: Seq[RemoveForDocument] = Seq.empty): Boolean =
     documentJobs.exists { jobs =>
       jobs.submit(transaction, uri, removed)
@@ -117,6 +119,10 @@ class AlgoliaIndex(_system: Option[ActorSystem] = None, _incrementalIndexingMana
     this.incrementalIndexingManagerActor = _incrementalIndexingManagerActor.orElse(system.map(_.actorOf(Props(classOf[IncrementalIndexingManagerActor], getDataDir), IncrementalIndexingManagerActor.ACTOR_NAME)))
     this.incrementalIndexingManagerActor.foreach(actor => apiAuthentication.foreach(auth => actor ! auth))
     startDocumentJobs()
+    // The trigger is stateless and resolves the currently registered index for each invocation.
+    // eXist has no unregisterDocumentTrigger API, so retain one proxy for the lifetime of this pool.
+    if (hasCommittedJobs && !getBrokerPool.getDocumentTriggers.asScala.exists(_.getClazz == classOf[AlgoliaUpdateTrigger]))
+      getBrokerPool.registerDocumentTrigger(classOf[AlgoliaUpdateTrigger])
 
     // recommended by Algolia
     java.security.Security.setProperty("networkaddress.cache.ttl", "60")

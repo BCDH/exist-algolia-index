@@ -199,14 +199,19 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   private var indexConfigs: Map[IndexName, org.exist_db.collection_config._1.Index] = Map.empty
   private var rootObjectConfigs: Seq[(IndexName, RootObject)] = Seq.empty
 
-  private var replacingDocument: Boolean = false
+  private var replacingTransaction: Option[Long] = None
   private var processing: Map[NodePath, Seq[PartialRootObject]] = Map.empty
   private var userSpecifiedDocumentIds: Map[IndexName, UserSpecifiedOption] = Map.empty
   private var userSpecifiedVisibleByIds: Map[IndexName, UserSpecifiedOption] = Map.empty
   private var userSpecifiedNodeIds: Map[(IndexName, NodePath), Option[UserSpecifiedNodeId]] = Map.empty
   private var missingUserSpecifiedNodeIdFallbacks: Map[(IndexName, NodePath), Int] = Map.empty
   private var indexedRootObjectCount: Int = 0
-  private var deferred = false
+  private def committedEventsOnly: Boolean =
+    capture.isEmpty && Option(indexWorker.getIndex).exists(_.hasCommittedJobs) &&
+      getWorker.getMode() != ReindexMode.REMOVE_ALL_NODES
+
+  // eXist can retain a link to a previous listener when the new document does not use it.
+  private def bypassProjection: Boolean = indexWorker.getConfig.isEmpty || committedEventsOnly
 
   case class ContextElement(name: QName, attributes: Map[QName, String])
   private val context: Deque[ContextElement] = new ArrayDeque[ContextElement]()
@@ -229,13 +234,16 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   override def getWorker: AlgoliaIndexWorker = indexWorker
 
   override def startReplaceDocument(transaction: Txn) {
-    this.replacingDocument = true
+    this.replacingTransaction = Some(transaction.getId)
+    super.startReplaceDocument(transaction)
   }
 
   override def startIndexDocument(transaction: Txn) {
-    deferred = capture.isEmpty && getWorker.getMode() == ReindexMode.STORE &&
-      Option(indexWorker.getIndex).exists(_.deferDocument(transaction, indexWorker.getDocument.getURI.toString))
-    if (deferred) {
+    if (bypassProjection) {
+      // eXist brackets each recursively appended element with these callbacks. Never
+      // toggle the projection state here. The queue coalesces callbacks for the same transaction.
+      if (indexWorker.getConfig.nonEmpty && getWorker.getMode() == ReindexMode.STORE)
+        indexWorker.getIndex.deferDocument(transaction, indexWorker.getDocument.getURI.toString)
       super.startIndexDocument(transaction)
       return
     }
@@ -262,7 +270,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def startElement(transaction: Txn, element: ElementImpl, path: NodePath) {
-    if (deferred) {
+    if (bypassProjection) {
       super.startElement(transaction, element, path)
       return
     }
@@ -282,7 +290,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def attribute(transaction: Txn, attrib: AttrImpl, path: NodePath) {
-    if (deferred) {
+    if (bypassProjection) {
       super.attribute(transaction, attrib, path)
       return
     }
@@ -313,7 +321,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
 
 
   override def characters(transaction: Txn, text: AbstractCharacterData, path: NodePath): Unit = {
-    if (deferred) {
+    if (bypassProjection) {
       super.characters(transaction, text, path)
       return
     }
@@ -324,7 +332,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def endElement(transaction: Txn, element: ElementImpl, path: NodePath) {
-    if (deferred) {
+    if (bypassProjection) {
       super.endElement(transaction, element, path)
       return
     }
@@ -343,8 +351,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def endIndexDocument(transaction: Txn) {
-    if (deferred) {
-      deferred = false
+    if (bypassProjection) {
       super.endIndexDocument(transaction)
       return
     }
@@ -352,7 +359,7 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
       case ReindexMode.STORE =>
         endIndexDocumentForStore()
 
-      case ReindexMode.REMOVE_ALL_NODES if(!replacingDocument) =>
+      case ReindexMode.REMOVE_ALL_NODES if !replacingTransaction.contains(transaction.getId) =>
         removeForDocument(transaction)
 
       case _ => // do nothing
@@ -372,7 +379,8 @@ class AlgoliaStreamListener(indexWorker: AlgoliaIndexWorker, broker: DBBroker, i
   }
 
   override def endReplaceDocument(transaction: Txn) {
-    this.replacingDocument = false
+    if (this.replacingTransaction.contains(transaction.getId)) this.replacingTransaction = None
+    super.endReplaceDocument(transaction)
   }
 
   private def updateUserSpecifiedDocumentIds(path: NodePath, node: ElementOrAttributeImpl): Unit = {
