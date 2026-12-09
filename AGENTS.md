@@ -83,6 +83,12 @@ Common staging commands:
 ./scripts/exist-stage.sh reconcile-collection /db/apps/raskovnik-data/data/MBRT.RDG
 ```
 
+## Routine dependency updates
+
+For a routine set of dependency updates, validate each compatible update separately in a temporary worktree against current `master` and any necessary prerequisite. Keep one focused commit per update. For updates that change the assembly, compare the JAR contents and dependency scan with the baseline and run the isolated Java 8 fixture without live Algolia writes. Verify provided libraries against the versions supplied by eXist. Track incompatible updates separately with the concrete blocker.
+
+Put the validated commits in one PR to `master` and run the full GitHub Actions matrix once on the combined change. Do not open a PR per dependency and another integration PR just to run identical CI. Use stacked PRs only when one change genuinely depends on another and separate review is useful. Keep the required checks and release guardrails in place.
+
 ## Indexing Status
 
 The plugin writes deployment-readable state to:
