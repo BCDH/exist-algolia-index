@@ -51,7 +51,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "org.scala-lang.modules" %% "scala-java8-compat" % "1.0.2",
         "org.typelevel" %% "cats-core" % catsCoreV,
 
-        "org.parboiled" %% "parboiled" % "2.5.0",
+        "org.parboiled" %% "parboiled" % "2.5.1",
 
         "jakarta.xml.bind" % "jakarta.xml.bind-api" % jaxbApiV % Provided,
         "org.glassfish.jaxb" % "jaxb-runtime" % jaxbImplV % Provided,
@@ -62,7 +62,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "org.exist-db" % "exist-core" % existV % Provided,
         "net.sf.saxon" % "Saxon-HE" % "9.9.1-8" % Provided,
         "com.fasterxml.jackson.core" % "jackson-core" % jacksonV % Provided,
-        "commons-codec" % "commons-codec" % "1.15" % Provided,
+        "commons-codec" % "commons-codec" % "1.23.0" % Provided,
 
         "com.fasterxml.jackson.core" % "jackson-databind" % jacksonV
           exclude("com.fasterxml.jackson.core", "jackson-core"),
@@ -77,7 +77,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "com.typesafe.akka" %% "akka-actor" % akkaV,
         "com.typesafe.akka" %% "akka-testkit" % akkaV,
 
-        "org.specs2" %% "specs2-core" % "4.20.2" % Test,
+        "org.specs2" %% "specs2-core" % "4.23.0" % Test,
         "org.easymock" % "easymock" % "3.6" % Test,
 
         "org.exist-db" % "exist-start" % existV % Test,
