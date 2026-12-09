@@ -280,6 +280,17 @@ Do not proceed with release tags, release commits, or GitHub Release publication
 - `./scripts/test-indexing-status-verifier.sh` passes.
 - Staging smoke install/reindex passes when requested.
 - `status.json` verification reports no `degraded` or `stale_local_store` records.
+- The pre-release security gate below is complete.
+
+### Pre-Release Security Gate
+
+Apply this gate to every plugin release and to every Raskovnik eXist image release that bundles this plugin, even if the change is a patch bump or a rebuild with unchanged dependencies. Start the review when preparing the release, before tagging, publishing a JAR or image, or deploying the candidate to shared staging or production. Private CI builds and isolated tests can run before the gate is complete.
+
+1. Inventory the actual release components. Review direct, transitive, and bundled dependencies in the plugin assembly, plus build and release tooling. For an image, also inventory the final base OS packages, the Java distribution and patch level, eXist-db and its bundled libraries, and the plugin JAR. Verify that pinned sources, versions, and digests match the artifacts being shipped.
+2. Proactively check current upstream advisories, supported versions, and available security updates for those components. Check vendor or distribution security sources even when the version pin, base image tag, or dependency scan is unchanged. Recommend concrete, compatible updates or mitigations, and explain what would require a separate compatibility change.
+3. Use a current vulnerability database to scan the resolved dependencies and built assembly JAR. For an image release, scan the exact final image in CI or locally before any registry push. Check the scanner's coverage of OS packages, the Java runtime, and bundled libraries, and supplement gaps with an inventory and advisory review. Record the scanner and database versions, coverage, candidate commit, and artifact checksum or image digest. If inputs or artifact bytes change, rerun the affected checks before publishing.
+4. Triage inherited findings as well as newly reported ones. For each blocking finding, report the affected component and version, advisory, severity, applicability evidence, available fixed version, and recommended fix or mitigation. A clean comparison against the previous release, a green functional test, or a current upstream image tag is not security clearance.
+5. Hold publication and shared deployment if a required security check is missing, failed, or stale, if a high or critical finding is unresolved, or if a confirmed applicable security fix has not been applied. Do not waive these because the issue is inherited. Present the findings and recommended fixes to the maintainer before proceeding. Complete all required checks. Any exception for a finding that remains after review requires the maintainer's explicit acceptance of the specific risk and exact candidate. A general request to release is not that acceptance. After fixes, rebuild, retest, and rescan before publishing.
 
 ## Release Procedure
 
@@ -305,7 +316,7 @@ Release bump policy:
 
 ### Pre-Release Checklist
 
-1. Run the workspace Git review and identify the expected changes and dependency versions for the release.
+1. Run the workspace Git review, identify the expected changes and dependency versions, and begin the pre-release security review. Present recommendations and resolve blockers before performing release actions or installing the candidate in shared staging.
 
 2. Confirm `version.sbt` is still on the snapshot for the release candidate, for example `1.1.3-SNAPSHOT`.
 
@@ -389,7 +400,7 @@ Use a more specific commit message when appropriate. If the user asked to commit
 
    If the branch is not `master`, replace `master` with the current release branch. Do not create the GitHub Release until the `vX.Y.Z` tag exists on `origin`.
 
-5. Create the GitHub Release and upload `target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar` as the release asset.
+5. Confirm the exact assembly passes the pre-release security gate, rescanning if it was rebuilt after tagging. Create the GitHub Release and upload `target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar` as the release asset.
 
 6. Change `version.sbt` to the next snapshot, for example `X.Y.(Z+1)-SNAPSHOT`, and build it if requested.
 
