@@ -39,7 +39,7 @@ bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh sc
 
 ## CI Expectations
 
-GitHub Actions workflow: `.github/workflows/ci.yml`.
+GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `master`, and manual dispatches. Topic-branch pushes do not duplicate PR checks.
 
 CI runs on:
 
@@ -280,7 +280,7 @@ The sibling `raskovnik-backend` and `raskovnik-frontend` worktrees are often dir
 
 ## Release Guardrails
 
-Do not proceed with release tags, release commits, or GitHub Release publication until:
+Do not create a release tag or publish a GitHub Release until:
 
 - `git diff --check` passes.
 - `sbt test` passes.
@@ -302,199 +302,36 @@ Apply this gate to every plugin release and to every Raskovnik eXist image relea
 
 ## Release Procedure
 
-There are no repo-local `prepare-release.sh` or `prepare-next-snapshot.sh` scripts. The maintained release flow for this repo is manual Git tagging plus a GitHub Release with the assembly jar asset.
+The only publication path is the manually dispatched [Publish plugin release workflow](.github/workflows/release.yml) on `master`. Merging any PR runs CI only. Do not tag manually, draft and publish the JAR by hand, or run `sbt release`, `sbt publishSigned`, or Maven publication. This workflow does not build an eXist image, install the plugin, or deploy anything.
 
-Do not use `sbt release`, `sbt publishSigned`, or Maven repository publishing unless the maintainer explicitly asks for that workflow. The build is intentionally configured for assembly-jar distribution through GitHub Releases, not Maven repository publication.
+### 1. Review the release PR
 
-Version source:
+Compare all changes since the latest published stable tag. Set `version.sbt` to the intended stable version and add or update `release-plan.json` in the same PR. The plan holds `base_tag`, `bump` (`patch`, `minor`, or `major`), `rationale`, operator-facing `notes`, and `staging_required` (boolean). A patch fixes existing behavior, a minor adds backward-compatible functionality or deprecates it, and a major breaks a supported contract. A snapshot number never determines the bump. Substantial internal improvements may justify a minor bump. Changes to plugin runtime source, build settings, or sbt project files require staging validation. A release-only PR records the decision, so ordinary change PRs do not need version labels.
 
-```text
-version.sbt
-```
+### 2. Prepare and review the exact JAR
 
-Example format:
-
-```scala
-ThisBuild / version := "1.1.3-SNAPSHOT"
-```
-
-Release bump policy:
-
-- Use patch-version snapshots after a patch release: for a `1.1.3` release, prepare `1.1.4-SNAPSHOT` afterward.
-
-### Pre-Release Checklist
-
-1. Run the workspace Git review, identify the expected changes and dependency versions, and begin the pre-release security review. Present recommendations and resolve blockers before performing release actions or installing the candidate in shared staging.
-
-2. Confirm `version.sbt` is still on the snapshot for the release candidate, for example `1.1.3-SNAPSHOT`.
-
-3. Run local verification:
-
-   ```sh
-   git diff --check
-   bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh scripts/exist-stage-remote.sh
-   ./scripts/test-indexing-status-verifier.sh
-   sbt test
-   sbt assembly
-   ```
-
-4. Run staging validation when the release affects runtime behavior:
-
-   ```sh
-   ./scripts/exist-stage.sh run
-   ```
-
-   If the assembly was already built and only helper scripts changed:
-
-   ```sh
-   ./scripts/exist-stage.sh run --skip-build
-   ```
-
-5. Confirm staging reindex/status outcome:
-   - Smoke record reaches Algolia.
-   - Smoke index is deleted afterward.
-   - Target reindex completes.
-   - Final status verification says `OK`.
-   - No `degraded` or `stale_local_store` record remains in `status.json`.
-
-6. If using Raskovnik backend verification as an additional deployment check, run it from the sibling backend repo:
-
-   ```sh
-   cd ../../ttasovac/raskovnik-backend
-   ./scripts/exist-remote.sh verify-state --env staging
-   ```
-
-   A failure caused by dirty backend dictionary resource hashes is a backend content-state mismatch, not automatically an Algolia plugin failure. Read the XML output before drawing conclusions.
-
-### Commit Before Release
-
-After fixes and validation pass, commit the plugin repo changes before preparing the release version. Keep the commit focused and do not include unrelated sibling-repo changes.
+Run **Publish plugin release → Run workflow → master → prepare** after the release PR merges and the six build/test jobs and the release workflow fixtures pass on the resulting SHA. The workflow tests, assembles, inventories and scans the release once. It uploads only an encrypted candidate. The run summary records the commit and JAR SHA-256. Download the encrypted candidate and decrypt it with age 1.4 or newer using the dedicated identity kept in Bitwarden. Restore it to a private local file when needed. Treat the archive contents as private until cleared. Missing scanner coverage or stale evidence blocks publication. Review applicable, inherited, and upstream findings under the [pre-release security gate](#pre-release-security-gate), record the exact artifact hash and any explicit exceptions in the private review, and retain its SHA-256 for the publish dispatch.
 
 ```sh
-git status --short
-git add <intended files>
-git commit -m "Prepare Algolia index release"
+age --decrypt --identity /path/to/private/maintainer.age --output candidate.zip candidate.zip.age
+unzip -l candidate.zip
 ```
 
-Use a more specific commit message when appropriate. If the user asked to commit, do it; otherwise confirm before creating release commits/tags.
+If staging validation is required and authorized, verify the decrypted JAR hash and place those exact bytes at `target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar` in a checkout of the candidate. Run `./scripts/exist-stage.sh run --skip-build` and record the serving JAR hash and result. Do not share a candidate with staging before the security review or while staging is pinned. Confirm the smoke record arrived, the smoke index was removed, the target reindex completed, and no indexing status reports `degraded` or `stale_local_store`. Do not test by installing the plugin in local development eXist.
 
-### Manual Release Flow
+### 3. Publish deliberately
 
-1. Change `version.sbt` from `X.Y.Z-SNAPSHOT` to `X.Y.Z`.
+Run the same workflow on `master` with `publish`, the successful prepare run ID, the approved `jar_sha256`, and a `review` JSON object. Set `security_record_sha256` to the private review file hash and `staging` to `passed` or `not-required`. In `findings`, list every exact `package@version#advisory` key in the candidate's `coverage.high_critical`, with `not-applicable` or explicitly `accepted` as the value. Leave `findings` empty only when the list is empty. Do not put credentials, private applicability reasoning, or host details in workflow inputs. Approve the protected `release` job only after checking the exact JAR and evidence.
 
-2. Run:
+A review with successful staging validation and no high or critical findings has this shape:
 
-   ```sh
-   git diff --check
-   bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh scripts/exist-stage-remote.sh
-   ./scripts/test-indexing-status-verifier.sh
-   sbt test
-   sbt assembly
-   ```
-
-3. Commit and tag the release version:
-
-   ```sh
-   git add version.sbt
-   git commit -m "Release X.Y.Z"
-   git tag -a "vX.Y.Z" -m "Release X.Y.Z"
-   ```
-
-4. Push the release commit and tag deliberately:
-
-   ```sh
-   git push origin master --follow-tags
-   ```
-
-   If the branch is not `master`, replace `master` with the current release branch. Do not create the GitHub Release until the `vX.Y.Z` tag exists on `origin`.
-
-5. Confirm the exact assembly passes the pre-release security gate, rescanning if it was rebuilt after tagging. Create the GitHub Release and upload `target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar` as the release asset.
-
-6. Change `version.sbt` to the next snapshot, for example `X.Y.(Z+1)-SNAPSHOT`, and build it if requested.
-
-7. Commit the next snapshot:
-
-   ```sh
-   git add version.sbt
-   git commit -m "Prepare next snapshot"
-   ```
-
-### Post-Release Checks
-
-After release/tag/GitHub Release publication:
-
-```sh
-git status --short --branch
-git tag --points-at HEAD
+```json
+{"security_record_sha256":"<64 lowercase hexadecimal digits>","staging":"passed","findings":{}}
 ```
 
-Confirm whether `HEAD` is the release commit or the next-snapshot commit. In the manual flow above, the tag points to the release commit. After the next-snapshot commit, `HEAD` should no longer be the tagged commit.
+The publisher refuses stale master or scan evidence and never rebuilds. It creates an annotated `vX.Y.Z` tag, verifies the draft's single `exist-algolia-index-assembly-X.Y.Z.jar` asset, and publishes it. For a transient failure, retry with the exact original prepare run and hash while its evidence is current. Do not move an existing tag or overwrite an asset. A mismatch or expired evidence after partial publication needs separate maintainer review. Verify the release tag, asset digest, and public notes, then open a normal PR for the next snapshot when needed.
 
-Build the next snapshot once if requested:
-
-```sh
-sbt assembly
-```
-
-### GitHub Release Publication
-
-The public GitHub Releases page is the distribution surface for this project. Existing releases at `https://github.com/BCDH/exist-algolia-index/releases` have:
-
-- Tag/name format: `vX.Y.Z`
-- Uploaded asset: `exist-algolia-index-assembly-X.Y.Z.jar`
-- Human-written release notes
-
-Before creating the GitHub Release, make sure the release tag exists locally and remotely, and make sure the non-snapshot assembly jar exists:
-
-```sh
-git tag --list "vX.Y.Z"
-git ls-remote --tags origin "vX.Y.Z"
-test -f target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar
-```
-
-Prepare release notes in a temporary file. The notes should be concise and operator-facing. Recent release styles:
-
-- `v1.1.2`: short title plus bullet list of operational changes.
-- `v1.1.1`: generated full changelog only.
-- `v1.1.0`: fuller notes with Highlights, Notable changes, Upgrade notes, and Asset.
-
-For a normal release with explicit notes:
-
-```sh
-cat >/tmp/exist-algolia-index-release-X.Y.Z.md <<'EOF'
-Release vX.Y.Z
-
-- Summarize the main runtime changes.
-- Summarize operator/deploy impact.
-- Mention required reindex or status checks if relevant.
-EOF
-
-gh release create "vX.Y.Z" \
-  "target/scala-2.13/exist-algolia-index-assembly-X.Y.Z.jar" \
-  --repo BCDH/exist-algolia-index \
-  --title "vX.Y.Z" \
-  --notes-file /tmp/exist-algolia-index-release-X.Y.Z.md
-```
-
-If the release should be marked as latest, either let GitHub infer it or pass `--latest` when using a `gh` version that supports it. Do not mark a prerelease/snapshot as latest.
-
-Verify the created release:
-
-```sh
-gh release view "vX.Y.Z" \
-  --repo BCDH/exist-algolia-index \
-  --json tagName,name,isLatest,url,assets
-```
-
-Confirm the asset list includes exactly the intended release jar:
-
-```text
-exist-algolia-index-assembly-X.Y.Z.jar
-```
-
-If a release was created with the wrong notes or missing asset, prefer `gh release edit` or `gh release upload` for small corrections. Delete and recreate a release only when the maintainer explicitly approves it.
-
-Do not hotpatch production with staging variables. Production hotpatching goes through `scripts/exist-production-hotpatch.sh` with `EXIST_PRODUCTION_*` variables, and the durable fix is to bake the released plugin into the production image.
+The repository owner configures the `release` environment for `master` only, with maintainer approval and no administrator bypass. Configure `MAINTAINER_AGE_RECIPIENT` and `PUBLISHER_AGE_RECIPIENT` as public repository variables. Store the publisher's private age key and the dedicated, repo-scoped GitHub App key in the environment as `RELEASE_AGE_IDENTITY` and `RELEASE_APP_PRIVATE_KEY`, with `RELEASE_APP_ID` as an environment variable. The App needs only Contents write, and only the App may create official `v*` tags. Block official tag updates and deletions separately. Enable release immutability for future releases. Never store the maintainer's age private key in GitHub or print any private key.
 
 ## Guarded Raskovnik production handoff
 

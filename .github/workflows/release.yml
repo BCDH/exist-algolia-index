@@ -1,0 +1,107 @@
+name: Publish plugin release
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Prepare an encrypted candidate or publish an approved candidate
+        type: choice
+        options: [prepare, publish]
+        required: true
+      prepare_run_id:
+        description: Successful prepare run ID (publish only)
+        type: string
+      jar_sha256:
+        description: Approved JAR SHA-256 (publish only)
+        type: string
+      review:
+        description: Review JSON documented in AGENTS.md (publish only)
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: plugin-release
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require manual dispatch on master
+        run: |
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/master && "$GITHUB_REPOSITORY" == BCDH/exist-algolia-index ]] || {
+            echo 'This workflow only runs when manually dispatched on master in BCDH/exist-algolia-index.' >&2
+            exit 1
+          }
+
+  prepare:
+    name: Prepare encrypted candidate
+    needs: authorize
+    if: inputs.operation == 'prepare'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: sbt/setup-sbt@20cf087132cf939c160f0e53f87ba33634003e3e # v1
+      - name: Install encryption tool
+        run: ./scripts/setup-release-age.sh
+      - name: Test, assemble, scan, and encrypt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAINTAINER_AGE_RECIPIENT: ${{ vars.MAINTAINER_AGE_RECIPIENT }}
+          PUBLISHER_AGE_RECIPIENT: ${{ vars.PUBLISHER_AGE_RECIPIENT }}
+        run: python3 scripts/release-workflow.py prepare "$RUNNER_TEMP/encrypted-candidate"
+      - name: Upload ciphertext only
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: encrypted-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/encrypted-candidate/candidate.zip.age
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish reviewed candidate
+    needs: authorize
+    if: inputs.operation == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install encryption tool
+        run: ./scripts/setup-release-age.sh
+      - name: Verify the exact approved candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHER_AGE_IDENTITY: ${{ secrets.RELEASE_AGE_IDENTITY }}
+          PREPARE_RUN_ID: ${{ inputs.prepare_run_id }}
+          EXPECTED_JAR_SHA256: ${{ inputs.jar_sha256 }}
+          RELEASE_REVIEW: ${{ inputs.review }}
+        run: python3 scripts/release-workflow.py verify "$RUNNER_TEMP/verified-release"
+      - name: Get the release App token only after verification
+        id: app
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Create the tag and publish the verified JAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_APP_TOKEN: ${{ steps.app.outputs.token }}
+        run: python3 scripts/release-workflow.py publish "$RUNNER_TEMP/verified-release"

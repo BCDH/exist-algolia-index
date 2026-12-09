@@ -1,5 +1,9 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
 jobs:
   assemble:
     name: Build and Test Assembly
@@ -34,3 +38,13 @@ jobs:
             find $HOME/.ivy2/cache                       -name "ivydata-*.properties" -delete || true
             find $HOME/.cache/coursier/v1                -name "ivydata-*.properties" -delete || true
             find $HOME/.sbt                              -name "*.lock"               -delete || true
+
+  release-fixtures:
+    name: Release workflow fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-release-workflow.py
+      - run: bash -n scripts/setup-release-age.sh
