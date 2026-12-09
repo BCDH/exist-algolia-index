@@ -7,6 +7,7 @@ import org.exist.indexing.IndexWorker
 import org.exist.storage.{BrokerPool, DBBroker, ScalaBrokerPoolBridge}
 import org.exist.util.{FileInputSource, MimeType}
 import org.exist.xmldb.XmldbURI
+import org.exist.xquery.value.Sequence
 import org.humanistika.exist.index.algolia.AlgoliaIndex.Authentication
 import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.{Add, DeliverChanges, FinishDocument, StartDocument}
 import org.specs2.mutable.Specification
@@ -91,6 +92,79 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
         deletion.changes.deletions.size mustEqual 4
         lastSender ! Status.Success(())
       } finally Files.deleteIfExists(edited)
+    }
+
+    "queue one committed refresh for in-place node updates under inherited rules" in new AkkaTestkitSpecs2Support {
+      implicit val brokerPool: BrokerPool = getBrokerPool
+      val parent = XmldbURI.create("/db/test-node-updates")
+      val collection = parent.append("VSK")
+      val unconfigured = XmldbURI.create("/db/test-no-algolia")
+      val index = createAndRegisterAlgoliaIndex(system, Some(testActor), committedJobs = true)
+      val fixture = getTestResource("integration/basic/VSK.TEST.xml")
+      storeCollectionConfig(index, parent, getTestResource("integration/basic/collection.xconf")) must beRight
+      storeTestDocument(index, collection, fixture)
+      expectMsgType[Authentication]
+      val initial = expectMsgType[DeliverChanges](15.seconds)
+      initial.changes.additions.size mustEqual 5
+      lastSender ! Status.Success(())
+
+      val requests = index.getDataDir.resolve("algolia-index").resolve("requests")
+      def queued: Long = Using.resource(Files.walk(requests))(_.filter(_.getFileName.toString.endsWith(".json")).count())
+      awaitCond(queued == 0L, 10.seconds)
+      val doc = s"doc('${collection.append("VSK.TEST.xml")}')"
+      def entry(id: String): String = s"id('VSK.SR.$id', $doc)"
+
+      def execute(broker: DBBroker, query: String): Unit = {
+        injectAlgoliaIndexWorkerIfNotPresent(broker, index)
+        brokerPool.getXQueryService.execute(broker, query, Sequence.EMPTY_SEQUENCE)
+        ()
+      }
+
+      // Each operation takes its own reusable handle to the same eXist transaction.
+      // A replacement and an insertion also issue nested stream callbacks.
+      withBroker { broker =>
+        withTxn { _ =>
+          execute(broker, s"""update replace ${entry("Adam")} with
+            <entryFree xmlns="http://www.tei-c.org/ns/1.0" xml:id="VSK.SR.Adam">
+              <form><orth>Replacement</orth></form>
+            </entryFree>""")
+          execute(broker, s"""update value ${entry("Addam")}/*:form/*:orth/text() with "Changed" """)
+          execute(broker, s"""update insert
+            <entryFree xmlns="http://www.tei-c.org/ns/1.0" xml:id="VSK.SR.Extra"><form><orth>Extra</orth></form></entryFree>
+            into ($doc//*:div)[1]""")
+          execute(broker, s"""update delete ${entry("Adamm")}""")
+          queued mustEqual 1L
+          expectNoMessage(2500.millis)
+          queued mustEqual 1L
+        }
+      }.flatMap(identity) must beRight
+
+      val changed = expectMsgType[DeliverChanges](15.seconds)
+      changed.changes.additions.size mustEqual 1
+      changed.changes.deletions.size mustEqual 1
+      changed.changes.updates.size mustEqual 2
+      lastSender ! Status.Success(())
+      awaitCond(queued == 0L, 10.seconds)
+
+      storeTestDocument(index, unconfigured, fixture)
+      queued mustEqual 0L
+      withBroker { broker =>
+        withTxn { _ =>
+          execute(broker, s"""update value (doc('${unconfigured.append("VSK.TEST.xml")}')//*:orth)[1] with "Ignored" """)
+          queued mustEqual 0L
+        }
+      }.flatMap(identity) must beRight
+
+      val abort = withBroker { broker =>
+        withTxn { _ =>
+          execute(broker, s"""update value ${entry("Addam")}/*:form/*:orth/text() with "Aborted" """)
+          queued mustEqual 1L
+          throw new IllegalStateException("fixture abort")
+        }
+      }.flatMap(identity)
+      abort.left.map(_.getMessage) must beLeft("fixture abort")
+      queued mustEqual 0L
+      expectNoMessage(2500.millis)
     }
 
     "produce the correct actor messages for a basic index config" in new AkkaTestkitSpecs2Support {

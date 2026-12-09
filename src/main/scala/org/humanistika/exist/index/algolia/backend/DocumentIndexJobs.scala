@@ -71,29 +71,61 @@ private[algolia] final class DocumentIndexJobs(index: AlgoliaIndex, dataDir: Pat
   def start(): Unit =
     executor.scheduleWithFixedDelay(() => drain(), 1, 2, TimeUnit.SECONDS)
 
-  def submit(transaction: Txn, uri: String, removed: Seq[RemoveForDocument]): Unit = {
-    val request = requests.resolve(UUID.randomUUID().toString + ".json")
-    uncommitted.put(request, true)
-    try {
-      val entry = mapper.createObjectNode().put("uri", uri)
-      val deletions = entry.putArray("removed")
-      removed.foreach { operation =>
-        val deletion = deletions.addObject().put("index", operation.indexName).put("document", operation.documentId)
-        operation.userSpecifiedDocumentId.foreach(deletion.put("externalId", _))
-      }
-      save(request, entry)
-      transaction.registerListener(new TxnListener {
-        override def commit(): Unit = uncommitted.remove(request)
-        override def abort(): Unit = {
-          try Files.deleteIfExists(request)
-          catch { case NonFatal(error) => logger.error(s"Could not clear the aborted request for $uri", error) }
-          finally uncommitted.remove(request)
+  private case class Queued(path: Path, removed: Vector[RemoveForDocument])
+  private val liveRequests = mutable.Map.empty[(Long, String), Queued]
+
+  private def saveRequest(path: Path, uri: String, removed: Seq[RemoveForDocument]): Unit = {
+    val entry = mapper.createObjectNode().put("uri", uri)
+    val deletions = entry.putArray("removed")
+    removed.foreach { operation =>
+      val deletion = deletions.addObject().put("index", operation.indexName).put("document", operation.documentId)
+      operation.userSpecifiedDocumentId.foreach(deletion.put("externalId", _))
+    }
+    save(path, entry)
+  }
+
+  def submit(transaction: Txn, uri: String, removed: Seq[RemoveForDocument]): Unit = synchronized {
+    val key = transaction.getId -> uri
+    liveRequests.get(key) match {
+      case Some(existing) =>
+        val combined = (existing.removed ++ removed).distinct
+        if (combined != existing.removed) {
+          saveRequest(existing.path, uri, combined)
+          liveRequests.update(key, existing.copy(removed = combined))
         }
-      })
-    } catch {
-      case NonFatal(error) =>
-        uncommitted.remove(request)
-        throw error
+      case None =>
+        val request = requests.resolve(UUID.randomUUID().toString + ".json")
+        val removals = removed.toVector.distinct
+        uncommitted.put(request, true)
+        try {
+          saveRequest(request, uri, removals)
+          liveRequests.update(key, Queued(request, removals))
+          transaction.registerListener(new TxnListener {
+            override def commit(): Unit = DocumentIndexJobs.this.synchronized {
+              liveRequests.remove(key)
+              uncommitted.remove(request)
+            }
+            override def abort(): Unit = DocumentIndexJobs.this.synchronized {
+              liveRequests.remove(key)
+              try {
+                Files.deleteIfExists(request)
+                uncommitted.remove(request)
+              } catch {
+                case NonFatal(error) => logger.error(s"Could not clear the aborted request for $uri", error)
+              }
+            }
+          })
+        } catch {
+          case NonFatal(error) =>
+            liveRequests.remove(key)
+            try {
+              Files.deleteIfExists(request)
+              uncommitted.remove(request)
+            } catch {
+              case NonFatal(cleanupError) => error.addSuppressed(cleanupError)
+            }
+            throw error
+        }
     }
   }
 

@@ -132,6 +132,8 @@ The `name` attribute that is available on the "attribute" and "object" elements 
 
 Installing or updating the plugin does not by itself upload already-present XML documents to Algolia. After installation, reindex each configured collection in eXist so the configured `rootObject`s are serialized and pushed to Algolia.
 
+For in-place XML updates, the plugin registers a document trigger and queues a refresh in the edit's transaction. Changes to the same resource in a single transaction share one request, and aborted transactions are not delivered. The plugin does not request a native document reindex, so eXist's native indexes decide how much of the XML tree needs reindexing. No collection configuration change is needed.
+
 After the XML transaction commits, the plugin checks the stored resource and its effective Algolia rules against the last acknowledged snapshot. Identical writes and reindexes reuse that snapshot. A resource with no confirmed fingerprint takes the full extraction path. Changed documents are extracted from committed XML, and failed deliveries retain their pending batches for retry after restart. Deployment verification waits for the collection's queued work before comparing local and live records. `ALGOLIA_DOCUMENT_QUEUE_TIMEOUT_SECONDS` sets the queue wait, which defaults to 1800 seconds.
 
 Use `./scripts/exist-stage.sh reindex-collection --force /db/apps/raskovnik-data/data/MBRT.RDG` to re-extract the XML and submit any resulting record changes. If live Algolia has drifted and the local snapshot is healthy, use `replay-collection-live` after read-only diagnosis. Keep the `algolia-index/requests/` and `algolia-index/document-jobs/` directories with the local index store when backing up eXist.
@@ -141,6 +143,8 @@ In general:
 - reindex the full configured collection for a first-time backfill
 - reindex a narrower subcollection if your deployment replaced only part of the XML corpus and that subcollection has the relevant Algolia collection config
 - avoid reindexing broad parent collections unless they are the intended scope of the Algolia configuration
+
+Raskovnik's [in-place rollout plan](docs/vsk-in-place-rollout.md) records the VSK.SR crossover, the provisional ceiling, and the offline benchmark to repeat on the replacement server before changing deployment.
 
 ### Indexing Status
 

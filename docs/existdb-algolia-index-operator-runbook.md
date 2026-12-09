@@ -17,6 +17,10 @@ It assumes the current `raskovnik-backend` deployment architecture:
 - backend operators may deploy either one dictionary at a time or a full release set
 - release-set deploys may skip unchanged dictionaries and replace only the components that changed
 
+## Replacement server cutover
+
+Before changing dictionary deployments to use in-place updates, rerun the offline VSK.SR benchmark on the replacement server and record the cutoff there. Follow the [rollout checklist](vsk-in-place-rollout.md#decision-and-handoff). The Mac and Vukomat timings do not set a production cutoff.
+
 ## Environment Naming
 
 Use environment-scoped names in operator `.env` files:
