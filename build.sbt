@@ -51,7 +51,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "org.scala-lang.modules" %% "scala-java8-compat" % "1.0.2",
         "org.typelevel" %% "cats-core" % catsCoreV,
 
-        "org.parboiled" %% "parboiled" % "2.5.0",
+        "org.parboiled" %% "parboiled" % "2.5.1",
 
         "jakarta.xml.bind" % "jakarta.xml.bind-api" % jaxbApiV % Provided,
         "org.glassfish.jaxb" % "jaxb-runtime" % jaxbImplV % Provided,
