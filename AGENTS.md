@@ -39,7 +39,7 @@ bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh sc
 
 ## CI Expectations
 
-GitHub Actions workflow: `.github/workflows/ci.yml`.
+GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `master`, and manual dispatches. Topic-branch pushes do not duplicate PR checks.
 
 CI runs on:
 
