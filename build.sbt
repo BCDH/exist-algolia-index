@@ -1,4 +1,4 @@
-val jaxbApiV = "3.0.1"
+val jaxbApiV = "4.0.6"
 
 val jaxbImplV = "3.0.2"
 
