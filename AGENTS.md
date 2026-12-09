@@ -157,6 +157,14 @@ Recent successful staging validation for the 1.1.3-SNAPSHOT candidate on 2026-05
 - `ras` index was queryable afterward and reported 84,846 hits.
 - The full reindex produced zero new `ras` additions; all real-index batches were `additions=0 updates=0 deletions=0`.
 
+## Dependency and security maintenance
+
+At the start of Raskovnik work, check the latest [workspace maintenance queue](https://github.com/ttasovac/dotfiles/issues?q=is%3Aissue+%22Raskovnik+workspace+maintenance%22) alongside the Git review. Surface urgent findings and anything that affects the current task. If the evidence is missing, stale, or inaccessible, say so. Routine unrelated work can continue.
+
+Before publishing or promoting an affected component, verify fresh evidence for the exact artifact and target environment. Record the observed version, advisory or support status, applicability, compatible fix or mitigation, and owner. Include inherited findings. Do not publish or promote with missing required evidence or unresolved applicable high or critical findings without the maintainer's explicit acceptance for the exact candidate and environment. Divergence from a supported release requires a separate compatibility decision. Alerting and update PRs do not authorize a merge, release, upgrade, or deployment.
+
+Continue to apply the [pre-release security gate](#pre-release-security-gate). Check Java, Scala/sbt, the Algolia SDK, and the eXist compatibility pin throughout development. Check the resolved runtime graph and scan the exact assembled JAR in archive-aware mode. Verify the scanner recognized expected bundled components and check against archive inventory when metadata is missing. Test the one-entry update offline with synthetic data or in the previously authorized shared staging workflow, never against local Raskovnik eXist or live Algolia during a security scan.
+
 ## Workspace Git review
 
 When working in the `raskovnik-fullstack` workspace, use `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` as the source of truth for workspace membership. It currently lists `raskovnik-dictionaries`, `raskovnik-backend`, `raskovnik-frontend`, `dotfiles`, `exist-algolia-index`, and `raskovnik-language-registry`.

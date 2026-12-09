@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      routine-patches:
+        update-types:
+          - patch
+          - minor
+  - package-ecosystem: sbt
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      routine-patches:
+        update-types:
+          - patch
+          - minor
