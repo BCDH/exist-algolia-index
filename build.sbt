@@ -62,7 +62,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "org.exist-db" % "exist-core" % existV % Provided,
         "net.sf.saxon" % "Saxon-HE" % "9.9.1-8" % Provided,
         "com.fasterxml.jackson.core" % "jackson-core" % jacksonV % Provided,
-        "commons-codec" % "commons-codec" % "1.15" % Provided,
+        "commons-codec" % "commons-codec" % "1.23.0" % Provided,
 
         "com.fasterxml.jackson.core" % "jackson-databind" % jacksonV
           exclude("com.fasterxml.jackson.core", "jackson-core"),
