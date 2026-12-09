@@ -8,7 +8,7 @@ lazy val root = Project("exist-algolia-index", file("."))
   .settings(
     name := "exist-algolia-index",
     organization := "org.humanistika.exist.index.algolia",
-    scalaVersion := "2.13.12",
+    scalaVersion := "2.13.17",
     licenses := Seq("GNU General Public License, version 3" -> url("http://opensource.org/licenses/gpl-3.0")),
     homepage := Some(url("https://github.com/bcdh/exist-algolia-index")),
     startYear := Some(2016),
@@ -41,7 +41,7 @@ lazy val root = Project("exist-algolia-index", file("."))
     ),
     libraryDependencies ++= {
 
-  val catsCoreV = "2.10.0"
+  val catsCoreV = "2.13.0"
   val existV = "6.4.1"
   val algoliaV = "2.19.0"
   val akkaV = "2.6.20"
