@@ -196,6 +196,35 @@ run_reconcile_forwarding_test() {
   pass "reconcile forwards --force and the collection path explicitly"
 }
 
+run_refresh_collection_scope_test() {
+  local dictionary_root=/db/apps/raskovnik-data/data
+  local metadata_path=/db/apps/raskovnik-data/metadata/languages
+  local invalid_path
+  local error_log="${TEST_ROOT}/refresh-status.stderr"
+
+  reset_logs
+  stage_env
+
+  for invalid_path in "${metadata_path}" "${dictionary_root}-backup/GE.RKMD" "${dictionary_root}/../metadata/languages"; do
+    if bash "${SCRIPT_DIR}/exist-stage.sh" refresh-indexing-status "${invalid_path}" >/dev/null 2>"${error_log}"; then
+      fail "status refresh must reject ${invalid_path}"
+    fi
+    assert_contains 'dictionary collection' "${error_log}" "status refresh should explain the allowed scope"
+  done
+  [[ ! -s "${SSH_LOG}" && ! -s "${SCP_LOG}" ]] || fail "invalid refresh must not contact the host"
+
+  bash "${SCRIPT_DIR}/exist-stage.sh" refresh-indexing-status "${dictionary_root}/GE.RKMD" >/dev/null
+  assert_contains 'refresh-indexing-status /db/apps/raskovnik-data/data/GE\.RKMD' "${SSH_LOG}" "status refresh should forward the dictionary path"
+  bash "${SCRIPT_DIR}/exist-stage.sh" refresh-indexing-status "${dictionary_root}" >/dev/null
+  assert_contains 'refresh-indexing-status /db/apps/raskovnik-data/data$' "${SSH_LOG}" "status refresh should allow the dictionary root"
+
+  if EXISTDB_CONTAINER_NAME=existdb-stage bash "${SCRIPT_DIR}/exist-stage-remote.sh" refresh-indexing-status "${metadata_path}" >/dev/null 2>"${error_log}"; then
+    fail "remote status refresh must reject Raskovnik metadata"
+  fi
+  assert_contains 'dictionary collection' "${error_log}" "remote status refresh should enforce the same scope before checking staging access"
+  pass "status refresh only forwards valid Raskovnik collection paths"
+}
+
 run_production_reindex_forwarding_test() {
   reset_logs
   production_env
@@ -214,6 +243,7 @@ setup_stubs
 run_upload_wrapper_test
 run_run_forwarding_test
 run_reconcile_forwarding_test
+run_refresh_collection_scope_test
 run_production_reindex_forwarding_test
 
 printf '%d stage-wrapper tests passed.\n' "${pass_count}"
