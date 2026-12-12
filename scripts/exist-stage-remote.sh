@@ -617,7 +617,6 @@ refresh_indexing_status() {
   local collection_path=$1
   local host_data_dir
 
-  require_collection_path "${collection_path}"
   require_container_running
   wait_for_document_index_jobs "${collection_path}" || return 1
   if ! host_data_dir=$(resolve_remote_host_data_dir); then
@@ -815,6 +814,11 @@ main() {
     esac
     shift
   done
+
+  if [[ "${command}" == refresh-indexing-status ]]; then
+    require_collection_path "${collection_path}"
+    require_status_refresh_collection "${EXISTDB_CONTAINER_NAME}" "${collection_path}" || return 1
+  fi
 
   case "${command}" in
     install-plugin|configure-plugin|configure-startup|reindex-collection|replay-collection-live|refresh-indexing-status|reconcile-collection|restart|verify|run)

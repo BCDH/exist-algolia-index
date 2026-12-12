@@ -451,13 +451,14 @@ replay_remote_collection_live() {
 refresh_remote_indexing_status() {
   local collection_path=$1
 
-  require_stage_prereqs
-  require_stage_target
-  require_stage_secrets
   if [[ -z "${collection_path}" ]]; then
     echo "A collection path is required, e.g. /db/apps/raskovnik-data/data/GE.RKMD" >&2
     exit 1
   fi
+  require_status_refresh_collection "${EXIST_STAGE_CONTAINER_NAME}" "${collection_path}" || return 1
+  require_stage_prereqs
+  require_stage_target
+  require_stage_secrets
   prepare_remote_tree
   upload_helper_files
   run_remote_helper refresh-indexing-status "${collection_path}"

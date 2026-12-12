@@ -210,6 +210,25 @@ algolia_collection_sync_replay_json() {
   algolia_collection_sync_python replay "${indexes_root}" "${index_name}" "${collection_path}"
 }
 
+require_status_refresh_collection() {
+  local container_name=$1
+  local collection_path=$2
+  local dictionary_root=/db/apps/raskovnik-data/data
+
+  case "${container_name}" in
+    existdb-stage|existdb-production) ;;
+    *) return 0 ;;
+  esac
+
+  case "${collection_path}/" in
+    *//*|*/./*|*/../*) ;;
+    "${dictionary_root}/"*) return 0 ;;
+  esac
+
+  echo "Status refresh requires a Raskovnik dictionary collection under ${dictionary_root}: ${collection_path}" >&2
+  return 1
+}
+
 algolia_collection_sync_refresh_status_json() {
   local indexes_root=$1
   local index_name=$2
