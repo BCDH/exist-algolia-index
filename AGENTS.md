@@ -173,7 +173,17 @@ Group compatible patch and minor updates by repository and package ecosystem. St
 
 Open one PR per compatible batch. Run the full applicable CI suite on the combined candidate and keep required post-merge checks. Avoid separate PRs just to repeat the same checks. Split out major upgrades, urgent security fixes and changes that need independent compatibility review. Record the reason for each deferral and what would unblock it. Keep all release and deployment gates in force.
 
-Target `master`. Test each update and any prerequisites in a temporary worktree. For assembly changes, compare JAR contents and dependency scans against the baseline and run the isolated Java 8 fixture without live Algolia writes. Check provided libraries against eXist. Run the complete OS and JDK matrix and release fixtures on the combined PR. Use stacked PRs only for genuine dependencies that benefit from separate review.
+Target `master`. Test each update with its prerequisites on a topic branch in the primary checkout. Apply the [worktree exceptions](#branches-first) only when needed. For assembly changes, compare JAR contents and dependency scans against the baseline and run the isolated Java 8 fixture without live Algolia writes. Check provided libraries against eXist. Run the complete OS and JDK matrix and release fixtures on the combined PR. Use stacked PRs only for genuine dependencies that benefit from separate review.
+
+## Branches first
+
+For Raskovnik work, use a topic branch in the primary checkout listed in the workspace. This includes routine development, maintenance, dependency updates and experiments. Preserve unfinished branches and local edits. Never automatically stash, reset or discard work to switch branches.
+
+Use a temporary linked worktree only when a task needs simultaneous checkouts, incompatible build environments or isolation to protect existing changes. Before creating it, announce the reason, branch or detached commit, exact path and expected lifetime. Advance notice is sufficient under this policy. Use `~/Development/ttasovac/.worktrees/<repository>/<task>/`.
+
+At task completion, remove every temporary worktree you created after verifying preservation. Check for active use, locks, Git operations, staged and unstaged changes, untracked files and valuable ignored files. Confirm that all work to keep, including detached commits and any unique commits in the worktree reflog, is preserved on retained branches or in a verified backup.
+
+Run `git worktree remove` without force from the primary checkout. Verify the remaining checkouts with `git worktree list` and confirm that the branches are intact. If work is unfinished or safe removal is blocked, report the path, branch or commit, reason and remaining cleanup at handoff. Flag unexpected or abandoned worktrees during workspace review. Branch deletion requires separate authorization.
 
 ## Workspace Git review
 
