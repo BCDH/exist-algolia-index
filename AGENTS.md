@@ -1,5 +1,7 @@
 # AGENTS.md
 
+For Raskovnik, start with [Workspace Git review](#workspace-git-review) and report pending work.
+
 Guidance for future Codex work in this repository.
 
 ## Repository
@@ -167,13 +169,14 @@ Continue to apply the [pre-release security gate](#pre-release-security-gate). C
 
 ## Workspace Git review
 
-When working in the `raskovnik-fullstack` workspace, use `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` as the source of truth for workspace membership. It currently lists `raskovnik-dictionaries`, `raskovnik-backend`, `raskovnik-frontend`, `dotfiles`, `exist-algolia-index`, and `raskovnik-language-registry`.
+On starting or resuming Raskovnik work, review all repos in `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` yourself, regardless of task scope. A clean tree or synced upstream cannot prove integration.
 
-- At the start of Raskovnik work and when resuming it, run `git status --short --branch`, `git worktree list`, and `git branch --verbose --verbose --no-abbrev` in each workspace repo. Check staged, unstaged, and untracked changes, branch upstreams and ahead/behind counts, and status in relevant linked worktrees. Read the target repo’s `AGENTS.md` before editing. Treat existing worktrees and changes as user-owned.
-- Fetch the appropriate remotes in repos relevant to the task before drawing conclusions about what needs to be pulled, pushed, or integrated. Compare with the intended base and upstream, which may be different branches. If a fetch is unavailable, state that the comparison uses cached refs. A branch without an upstream can still have a published counterpart.
-- Before implementing a fix, opening a branch, or assembling a release, review relevant local and remote topic and release branches, linked worktrees, and open PRs where applicable. Use `git merge-base --is-ancestor` for ancestry and `git log --left-right --cherry-mark --oneline <target>...<topic>` for equivalent patches with different commit IDs. Check the actual diff when the history is unclear.
-- Surface pending work early. Name the repo, source and target branches, relevant commits, and recommended action. Suggest a focused commit for ready local edits, a push for reviewed local-only commits, or a fast-forward pull for a clean behind-only branch. Recommend integrating relevant topic work by fast-forward when ancestry and local policy allow. For divergence, explain what each side contains and propose the repo’s approved integration method. Check whether a push triggers CI or deployment. Follow the repo’s own branch policy and existing user authorization for Git operations.
-- Before releasing and at handoff, recheck affected repos and dependencies. Verify which commits the tag or artifact contains and whether the intended refs are present remotely. Report which relevant work is committed, pushed, or integrated, and what is still pending.
+1. Read each target’s `AGENTS.md` before editing. Run `git status --short --branch`, `git worktree list` and `git branch --verbose --verbose --no-abbrev` in each repo. Check staged, unstaged and untracked files in every worktree. Preserve user work.
+2. Fetch every remote. Match live heads and open PRs against `git for-each-ref refs/heads refs/remotes`. Include forks, historical and release branches, local branches without upstreams and detached worktree tips. Separate stale refs from live branches. Disclose cached results and access gaps.
+3. Compare each local branch with its upstream or published counterpart for ahead/behind. Independently compare **every** tip with the fetched integration target, even when tracking is current. Use `origin/master` except frontend `origin/dev` and registry `origin/main`. Also check PR bases and frontend promotion ancestry from master through stage to dev.
+4. Account for every tip by name and SHA. Group identical tips per target. Run `git merge-base --is-ancestor <tip> <target>` and check the reverse for fast-forward eligibility. For divergent or ahead tips use `git log --left-right --cherry-mark --oneline <target>...<tip>` and inspect diffs, including moved files and squash merges. Verify content before declaring work superseded. Distinguish ancestry, equivalent changes, unique work, documented deferrals and unknowns. Never dismiss a branch based on its age or name.
+5. **Report before editing, branching or releasing.** Reconcile results with the inventory. Report repo and tip counts, gaps and unresolved work. For unmerged or unverified work, including unrelated findings, give repo, source SHA and branch, target, missing changes and recommended action. Explain divergence. Group routine PRs and unchanged alerts. Always flag new or changed findings. Recommend focused commits, pushes, fast-forward pulls or integration as appropriate. Check CI and deployment triggers and follow repo policy. Review alone never authorizes integration, pushes, deletion or deployment.
+6. At handoff and before releases, recheck affected repos and dependencies. Check which commits each tag or artifact contains. Verify new commits against local and remote targets, including branches you created. State separately what is uncommitted, committed, pushed, integrated or outstanding. Flag unfinished integration even after a successful commit or push. Keep unknowns visible.
 
 ## Raskovnik Orchestration
 
