@@ -167,6 +167,14 @@ Before publishing or promoting an affected component, verify fresh evidence for 
 
 Continue to apply the [pre-release security gate](#pre-release-security-gate). Check Java, Scala/sbt, the Algolia SDK, and the eXist compatibility pin throughout development. Check the resolved runtime graph and scan the exact assembled JAR in archive-aware mode. Verify the scanner recognized expected bundled components and check against archive inventory when metadata is missing. Test the one-entry update offline with synthetic data or in the previously authorized shared staging workflow, never against local Raskovnik eXist or live Algolia during a security scan.
 
+### Routine dependency updates
+
+Group compatible patch and minor updates by repository and package ecosystem. Start from the current integration branch. Check each update with its prerequisites in isolation where practical, then test the combined result. Keep one focused commit per update when preparing changes manually. Reuse a suitable grouped Dependabot PR.
+
+Open one PR per compatible batch. Run the full applicable CI suite on the combined candidate and keep required post-merge checks. Avoid separate PRs just to repeat the same checks. Split out major upgrades, urgent security fixes and changes that need independent compatibility review. Record the reason for each deferral and what would unblock it. Keep all release and deployment gates in force.
+
+Target `master`. Test each update and any prerequisites in a temporary worktree. For assembly changes, compare JAR contents and dependency scans against the baseline and run the isolated Java 8 fixture without live Algolia writes. Check provided libraries against eXist. Run the complete OS and JDK matrix and release fixtures on the combined PR. Use stacked PRs only for genuine dependencies that benefit from separate review.
+
 ## Workspace Git review
 
 At every Raskovnik start or resume, review all repos in `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` yourself. A clean tree or synced upstream cannot prove integration.
