@@ -185,6 +185,14 @@ At task completion, remove every temporary worktree you created after verifying 
 
 Run `git worktree remove` without force from the primary checkout. Verify the remaining checkouts with `git worktree list` and confirm that the branches are intact. If work is unfinished or safe removal is blocked, report the path, branch or commit, reason and remaining cleanup at handoff. Flag unexpected or abandoned worktrees during workspace review. Branch deletion requires separate authorization.
 
+## Temporary artifact cleanup
+
+Keep temporary files in a dedicated task subdirectory of the repository’s ignored build directory, such as `.build/<task>/` or `target/<task>/`. Verify that Git ignores the path. If no suitable directory exists, use a dedicated local scratch directory and report its location.
+
+Before closing the task, verify that all work worth keeping is preserved. Remove the temporary files you created for this task, including comparison scripts, intermediate XML, test fixtures, diagnostic logs and superseded reports. Never clear an entire build directory or delete pre-existing or unrelated files. Preserve standard build outputs and caches according to repository conventions.
+
+Keep recovery bundles until the work they protect is safely integrated or explicitly discarded. Keep reports needed for pending decisions until those decisions are resolved. At handoff, list any retained task artifacts, their locations and why they are still needed.
+
 ## Workspace Git review
 
 At every Raskovnik start or resume, review all repos in `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` yourself. A clean tree or synced upstream cannot prove integration.
