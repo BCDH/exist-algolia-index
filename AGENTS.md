@@ -1,5 +1,7 @@
 # AGENTS.md
 
+For Raskovnik, start with [Workspace Git review](#workspace-git-review) and report pending work.
+
 Guidance for future Codex work in this repository.
 
 ## Repository
@@ -165,15 +167,25 @@ Before publishing or promoting an affected component, verify fresh evidence for 
 
 Continue to apply the [pre-release security gate](#pre-release-security-gate). Check Java, Scala/sbt, the Algolia SDK, and the eXist compatibility pin throughout development. Check the resolved runtime graph and scan the exact assembled JAR in archive-aware mode. Verify the scanner recognized expected bundled components and check against archive inventory when metadata is missing. Test the one-entry update offline with synthetic data or in the previously authorized shared staging workflow, never against local Raskovnik eXist or live Algolia during a security scan.
 
+### Routine dependency updates
+
+Group compatible patch and minor updates by repository and package ecosystem. Start from the current integration branch. Check each update with its prerequisites in isolation where practical, then test the combined result. Keep one focused commit per update when preparing changes manually. Reuse a suitable grouped Dependabot PR.
+
+Open one PR per compatible batch. Run the full applicable CI suite on the combined candidate and keep required post-merge checks. Avoid separate PRs just to repeat the same checks. Split out major upgrades, urgent security fixes and changes that need independent compatibility review. Record the reason for each deferral and what would unblock it. Keep all release and deployment gates in force.
+
+Target `master`. Test each update and any prerequisites in a temporary worktree. For assembly changes, compare JAR contents and dependency scans against the baseline and run the isolated Java 8 fixture without live Algolia writes. Check provided libraries against eXist. Run the complete OS and JDK matrix and release fixtures on the combined PR. Use stacked PRs only for genuine dependencies that benefit from separate review.
+
 ## Workspace Git review
 
-When working in the `raskovnik-fullstack` workspace, use `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` as the source of truth for workspace membership. It currently lists `raskovnik-dictionaries`, `raskovnik-backend`, `raskovnik-frontend`, `dotfiles`, `exist-algolia-index`, and `raskovnik-language-registry`.
+At every Raskovnik start or resume, review all repos in `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` yourself. A clean tree or synced upstream cannot prove integration.
 
-- At the start of Raskovnik work and when resuming it, run `git status --short --branch`, `git worktree list`, and `git branch --verbose --verbose --no-abbrev` in each workspace repo. Check staged, unstaged, and untracked changes, branch upstreams and ahead/behind counts, and status in relevant linked worktrees. Read the target repo’s `AGENTS.md` before editing. Treat existing worktrees and changes as user-owned.
-- Fetch the appropriate remotes in repos relevant to the task before drawing conclusions about what needs to be pulled, pushed, or integrated. Compare with the intended base and upstream, which may be different branches. If a fetch is unavailable, state that the comparison uses cached refs. A branch without an upstream can still have a published counterpart.
-- Before implementing a fix, opening a branch, or assembling a release, review relevant local and remote topic and release branches, linked worktrees, and open PRs where applicable. Use `git merge-base --is-ancestor` for ancestry and `git log --left-right --cherry-mark --oneline <target>...<topic>` for equivalent patches with different commit IDs. Check the actual diff when the history is unclear.
-- Surface pending work early. Name the repo, source and target branches, relevant commits, and recommended action. Suggest a focused commit for ready local edits, a push for reviewed local-only commits, or a fast-forward pull for a clean behind-only branch. Recommend integrating relevant topic work by fast-forward when ancestry and local policy allow. For divergence, explain what each side contains and propose the repo’s approved integration method. Check whether a push triggers CI or deployment. Follow the repo’s own branch policy and existing user authorization for Git operations.
-- Before releasing and at handoff, recheck affected repos and dependencies. Verify which commits the tag or artifact contains and whether the intended refs are present remotely. Report which relevant work is committed, pushed, or integrated, and what is still pending.
+1. Read target `AGENTS.md` files before editing. Run `git status --short --branch`, `git worktree list` and `git branch --verbose --verbose --no-abbrev` per repo. Inspect staged, unstaged and untracked files in all worktrees. Preserve user work.
+2. Fetch all remotes. Match live heads and open PRs to `git for-each-ref refs/heads refs/remotes`. List each local and remote branch by repo, remote, name and SHA, including branches without upstreams, historical and release branches. Separate stale refs, symbolic HEADs and detached worktrees. Disclose cached data and gaps.
+3. Check each local branch against its upstream or published counterpart separately from integration. Compare every tip to fetched `origin/master` (frontend `origin/dev`, registry `origin/main`), PR bases and its remote’s default branch. Verify frontend master → stage → dev ancestry.
+4. Test `git merge-base --is-ancestor <tip> <target>` both ways. For outstanding work use `git log --left-right --cherry-mark --oneline <target>...<tip>` and inspect diffs, moves and squash merges. Distinguish ancestry, equivalent patches, unique work, deferrals and unknowns.
+5. **Track cleanup separately.** Identical SHAs can share analysis. Keep every name. Classify each branch for retention, review or cleanup, including merged branches and duplicates of a remote default. Before recommending removal check default status, protection, PRs, worktrees and deployment roles. Age or ancestry alone never warrants deletion.
+6. **Report before editing, branching or releasing and at handoff.** Require exact coverage by branch name. Compare the inventory and report as sets and fill any gaps. Count repos, branch names and distinct tips separately. Report gaps and pending work regardless of scope. Give repo, branch, SHA, target, reason and action. Explain divergence. Group routine PRs. Name every pending cleanup candidate even when unchanged or identical to master. Carry forward prior alerts until verified resolved or explicitly deferred. Highlight new or changed findings.
+7. Recheck affected repos and dependencies at handoff and before releases. Verify tag and artifact contents and local and remote containment. Distinguish uncommitted, committed, pushed and integrated work, including branches you created. Flag unfinished integration. Recommend commits, pushes, fast-forward pulls or integration per policy. Check CI and deployment triggers. Review grants no permission to merge, push, delete or deploy.
 
 ## Raskovnik Orchestration
 
