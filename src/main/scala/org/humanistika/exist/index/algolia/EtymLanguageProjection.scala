@@ -1,3 +1,5 @@
+// This file is part of exist-algolia-index. See LICENSE for the GNU GPL version 3 text.
+
 /*
  * Copyright (C) 2026 Belgrade Center for Digital Humanities
  *

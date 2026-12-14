@@ -34,7 +34,24 @@ lazy val root = Project("exist-algolia-index", file("."))
         url = url("https://www.evolvedbinary.com")
       )
     ),
-    headerLicense := Some(HeaderLicense.GPLv3("2016", "Belgrade Center for Digital Humanities")),
+    // A separate line comment keeps headerCreate from replacing historical copyright blocks.
+    headerLicense := Some(HeaderLicense.Custom("This file is part of exist-algolia-index. See LICENSE for the GNU GPL version 3 text.")),
+    headerMappings := Map(
+      HeaderFileType.scala -> HeaderCommentStyle.cppStyleLineComment,
+      HeaderFileType.java  -> HeaderCommentStyle.cppStyleLineComment
+    ),
+    Test / headerSources := {
+      val helper = (Test / scalaSource).value / "org/humanistika/exist/index/algolia/ExistSpecHelper.scala"
+      // This file carries Adam Retter's own BSD notice. Never insert a GPL header into it.
+      val sources = (Test / headerSources).value
+      if (sources.contains(helper)) {
+        val notice = IO.read(helper).replace("\r\n", "\n").split("package org\\.", 2).head
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(notice.getBytes("UTF-8"))
+        require(digest.map(b => f"$b%02x").mkString == "782e916cc0de3389f6770bad064395f43c5c7655b3a47ac493f58106975ae4df",
+          "Review changes to the original BSD notice in ExistSpecHelper.scala")
+      }
+      sources.filterNot(_ == helper)
+    },
     xjcLibs := Seq(
           "org.glassfish.jaxb" % "jaxb-xjc"           % jaxbImplV,
           "org.glassfish.jaxb" % "jaxb-runtime"       % jaxbImplV
