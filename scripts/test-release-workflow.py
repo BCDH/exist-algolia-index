@@ -23,6 +23,22 @@ FINDING = "example:library@1.2.3#GHSA-g567-r123-r789"
 
 
 class Gates(unittest.TestCase):
+    def test_ci_requires_both_intel_jobs(self):
+        run = dict(id=17, head_sha=SHA, conclusion="success")
+        jobs = [dict(name=f"Build and Test Assembly ({os_name}, {jdk})", conclusion="success")
+                for os_name in ("ubuntu-latest", "macos-26-intel", "windows-latest") for jdk in (17, 21)]
+        jobs.append(dict(name="Release workflow fixtures", conclusion="success"))
+
+        def check(matrix):
+            with patch.object(release, "api", side_effect=[[{"workflow_runs": [run]}], [{"jobs": matrix}]]):
+                return release.validate_ci(SHA)
+
+        self.assertEqual(check(jobs), run["id"])
+        for jdk in (17, 21):
+            with self.subTest(jdk=jdk), self.assertRaisesRegex(ValueError, "matrix"):
+                check([dict(j, name=j["name"].replace(f"macos-26-intel, {jdk}", f"macos-26, {jdk}"))
+                       for j in jobs])
+
     def test_release_version(self):
         with self.assertRaisesRegex(ValueError, "reviewed minor bump"):
             release.validate_plan(PLAN, "1.1.10", "v1.1.9")

@@ -45,14 +45,17 @@ GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `
 
 CI runs on:
 
-- `ubuntu-latest`, `macos-latest`, `windows-latest`
+- `ubuntu-latest`, `macos-26-intel`, `windows-latest`
 - Java `17` and `21`
+
+For optional Apple Silicon compatibility checks, select **Actions → CI → Run workflow** and enable **Run only the two Apple Silicon compatibility jobs**. This runs Java 17 and 21 on `macos-26`. The protected branch and release script require both Intel jobs in the regular matrix.
 
 Each matrix job runs:
 
 ```sh
 sbt --batch -v -Dfile.encoding=UTF-8 assembly
 sbt --batch test
+sbt --batch dumpLicenseReport
 ```
 
 For release work, local `sbt test` and `sbt assembly` are necessary but not a substitute for CI. After pushing release-prep changes or release commits, check the GitHub Actions result:
