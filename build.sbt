@@ -85,9 +85,7 @@ lazy val root = Project("exist-algolia-index", file("."))
       )
     },
 //    scalacOptions in Test ++= Seq("-Yrangepos")
-    resolvers += Resolver.mavenLocal,
-    resolvers += "Evolved Binary eXist-db Release Maven Repo" at "https://repo.evolvedbinary.com/repository/exist-db/",
-    resolvers += "Evolved Binary eXist-db Snapshot Maven Repo" at "https://repo.evolvedbinary.com/repository/exist-db-snapshots/"
+    resolvers += Resolver.mavenLocal
   )
 
 // Fancy up the Assembly JAR
