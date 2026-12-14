@@ -1,3 +1,5 @@
+// This file is part of exist-algolia-index. See LICENSE for the GNU GPL version 3 text.
+
 package org.humanistika.exist.index.algolia
 
 import java.nio.file.{Files, Path, Paths}

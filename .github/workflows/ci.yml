@@ -31,6 +31,9 @@ jobs:
           cache: sbt
       - name: Setup sbt
         uses: sbt/setup-sbt@v1
+      - name: Check source and test licenses
+        shell: bash
+        run: sbt --batch "Compile / headerCheck" "Test / headerCheck"
       - name: Build
         shell: bash
         run: sbt --batch -v -Dfile.encoding=UTF-8 assembly
