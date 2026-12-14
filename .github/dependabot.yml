@@ -1,3 +1,4 @@
+# Keep major upgrades eligible for individual PRs in both update streams.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -6,7 +7,13 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      security-patches:
+        applies-to: security-updates
+        update-types:
+          - patch
+          - minor
       routine-patches:
+        applies-to: version-updates
         update-types:
           - patch
           - minor
@@ -16,7 +23,13 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
+      security-patches:
+        applies-to: security-updates
+        update-types:
+          - patch
+          - minor
       routine-patches:
+        applies-to: version-updates
         update-types:
           - patch
           - minor
