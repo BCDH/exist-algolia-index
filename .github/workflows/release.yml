@@ -63,7 +63,7 @@ jobs:
           PUBLISHER_AGE_RECIPIENT: ${{ vars.PUBLISHER_AGE_RECIPIENT }}
         run: python3 scripts/release-workflow.py prepare "$RUNNER_TEMP/encrypted-candidate"
       - name: Upload ciphertext only
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: encrypted-candidate-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/encrypted-candidate/candidate.zip.age
@@ -95,7 +95,7 @@ jobs:
         run: python3 scripts/release-workflow.py verify "$RUNNER_TEMP/verified-release"
       - name: Get the release App token only after verification
         id: app
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
