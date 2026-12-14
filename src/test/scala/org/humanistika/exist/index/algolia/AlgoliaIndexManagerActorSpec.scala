@@ -3,14 +3,14 @@ package org.humanistika.exist.index.algolia
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 
-import akka.actor.{Actor, ActorRef, Props}
+import akka.actor.{Actor, ActorRef, Props, Status}
 import com.algolia.search.exceptions.AlgoliaHttpException
 import com.algolia.search.inputs.BatchOperation
 import com.algolia.search.objects.Query
 import com.fasterxml.jackson.databind.ObjectMapper
 import org.humanistika.exist.index.algolia.IndexableRootObjectJsonSerializer.{COLLECTION_PATH_FIELD_NAME, DOCUMENT_ID_FIELD_NAME}
 import org.humanistika.exist.index.algolia.backend.AlgoliaIndexActor.{DroppedIndex, DropIndex}
-import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.{AlgoliaCollectionDeletesFailed, AlgoliaCollectionDeletesSucceeded, AlgoliaRemoveForCollectionSucceeded, RemoveForCollection, RemoveForDocument}
+import org.humanistika.exist.index.algolia.backend.IncrementalIndexingManagerActor.{AlgoliaCollectionDeletesFailed, AlgoliaCollectionDeletesSucceeded, AlgoliaRemoveForCollectionSucceeded, ConfirmableChanges, RemoveForCollection, RemoveForDocument}
 import org.humanistika.exist.index.algolia.backend.{AlgoliaIndexActor, AlgoliaIndexClient, IndexingStatusStore}
 import org.humanistika.exist.index.algolia.backend.AlgoliaIndexManagerActor.{exactCollectionPathFacetFilter, exactCollectionPathFilter, exactDocumentIdFacetFilter, exactDocumentIdNumericFilter}
 import org.humanistika.exist.index.algolia.backend.IndexLocalStoreDocumentActor.Changes
@@ -82,9 +82,11 @@ class AlgoliaIndexManagerActorSpec extends Specification {
       val tempFiles = (1 to 5).map(_ => Files.createTempFile("algolia-index-batch", ".json"))
 
       try {
-        actor ! Changes(42, tempFiles.map(LocalIndexableRootObject(_)), Seq.empty, Seq.empty)
-        awaitCond(client.batchSizes == Vector(2, 2, 1))
-        success
+        val changes = Changes(42, tempFiles.map(LocalIndexableRootObject(_)), Seq.empty, Seq.empty)
+        actor ! ConfirmableChanges("ras", changes, testActor)
+        // Status bookkeeping still reads the files after the last batch is sent.
+        expectMsg(Status.Success(()))
+        client.batchSizes mustEqual Vector(2, 2, 1)
       } finally {
         tempFiles.foreach(Files.deleteIfExists)
       }
