@@ -78,7 +78,7 @@ lazy val root = Project("exist-algolia-index", file("."))
         "com.typesafe.akka" %% "akka-testkit" % akkaV,
 
         "org.specs2" %% "specs2-core" % "4.23.0" % Test,
-        "org.easymock" % "easymock" % "3.6" % Test,
+        "org.easymock" % "easymock" % "5.7.0" % Test,
 
         "org.exist-db" % "exist-start" % existV % Test,
         "org.apache.httpcomponents" % "httpclient" % "4.5.14" % Test
