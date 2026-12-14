@@ -30,6 +30,11 @@ jobs:
       - name: Test
         shell: bash
         run: sbt --batch test
+      - name: Verify dependency license report
+        shell: bash
+        run: |
+          sbt --batch dumpLicenseReport
+          grep -Fq 'com.algolia # algoliasearch #' target/license-reports/exist-algolia-index-licenses.csv
       - name: Cleanup before cache
         shell: bash
         run: |
