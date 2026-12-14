@@ -53,6 +53,7 @@ For optional Apple Silicon compatibility checks, select **Actions → CI → Run
 Each matrix job runs:
 
 ```sh
+sbt --batch "Compile / headerCheck" "Test / headerCheck"
 sbt --batch -v -Dfile.encoding=UTF-8 assembly
 sbt --batch test
 sbt --batch dumpLicenseReport
