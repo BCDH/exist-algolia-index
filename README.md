@@ -17,6 +17,10 @@ This README covers the build, manual installation, and general configuration of 
 
 Requirements: Java 17, `sbt`.
 
+Use the sbt 1.x version pinned in `project/build.properties`. The [sbt 2 migration](https://github.com/BCDH/exist-algolia-index/pull/36) is blocked because `sbt-xjc` 0.10 has no `sbt-xjc_sbt2_3` artifact. Before upgrading, verify that a compatible plugin or replacement generates equivalent JAXB classes from the configuration schema.
+
+Run `sbt dumpLicenseReport` to generate the dependency license reports in `target/license-reports/`. CI verifies that the CSV includes the Algolia client.
+
 ```bash
 sbt assembly
 ```

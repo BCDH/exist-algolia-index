@@ -19,7 +19,7 @@ API = f"repos/{REPO}"
 WORKFLOW = ".github/workflows/release.yml"
 SCANNER = "docker.io/aquasec/trivy:0.77.0@sha256:2549d88efbca87517ad102cbd43e741624b5ecd04cb86fa17798774f5a80844c"
 CHECKS = {f"Build and Test Assembly ({os_name}, {java})"
-          for os_name in ("ubuntu-latest", "macos-latest", "windows-latest")
+          for os_name in ("ubuntu-latest", "macos-26-intel", "windows-latest")
           for java in (17, 21)} | {"Release workflow fixtures"}
 VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 OID = re.compile(r"[0-9a-f]{40}")
