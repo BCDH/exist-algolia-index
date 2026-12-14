@@ -780,7 +780,7 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
 
   private def mockIndexModuleConfig() : Element = {
     import org.easymock.EasyMock._
-    val element = mock(classOf[org.w3c.dom.Element])
+    val element: Element = mock(classOf[Element])
 
     expect(element.getAttribute("application-id")).andReturn("some-application-id")
     expect(element.getAttribute("admin-api-key")).andReturn("some-admin-api-key")
