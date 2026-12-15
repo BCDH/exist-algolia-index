@@ -2,7 +2,7 @@
 
 This harness compares a batch of stable-ID entry replacements with one full XML upload that applies the same edits. It builds from pinned backend revisions and the plugin in this checkout, seeds a disposable embedded eXist-db, and records commit time, time through a fake Algolia queue, and correctness receipts. No test databases, dictionary XML, or runtime dependency jars are checked into this repository.
 
-**Repeat this benchmark on the replacement server before choosing a production cutoff.** The current data, provisional ceiling, and retest checklist are in the [rollout plan](../../docs/vsk-in-place-rollout.md).
+**Repeat this benchmark on the replacement server before choosing a production cutoff.** The current data, provisional ceiling, and retest checklist are in the [rollout plan](../../docs/raskovnik/vsk-in-place-rollout.md).
 
 ## Prepare once
 

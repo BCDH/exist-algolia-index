@@ -6,7 +6,6 @@ It is not a general plugin usage guide. It assumes the current Raskovnik collect
 
 It covers:
 
-- local installs against a real eXist instance
 - staging installs against the Dockerized staging eXist-db instance
 - post-install backfill of already-present dictionary data into Algolia
 
@@ -17,6 +16,8 @@ It assumes the current `raskovnik-backend` deployment architecture:
 - backend operators may deploy either one dictionary at a time or a full release set
 - release-set deploys may skip unchanged dictionaries and replace only the components that changed
 
+See the [hardening plan](hardening-plan.md) for historical test results.
+
 ## Replacement server cutover
 
 Before changing dictionary deployments to use in-place updates, rerun the offline VSK.SR benchmark on the replacement server and record the cutoff there. Follow the [rollout checklist](vsk-in-place-rollout.md#decision-and-handoff). The Mac and Vukomat timings do not set a production cutoff.
@@ -25,7 +26,6 @@ Before changing dictionary deployments to use in-place updates, rerun the offlin
 
 Use environment-scoped names in operator `.env` files:
 
-- `EXIST_LOCAL_*` for local installs
 - `EXIST_STAGE_*` for staging hotpatch validation
 - `EXIST_PRODUCTION_*` for production hotpatches
 
@@ -54,39 +54,70 @@ In practice:
 - if the plugin was just installed for the first time, prefer a full backfill of `/db/apps/raskovnik-data/data`
 - if you changed collection config or are unsure about prior local index-store state, prefer a full backfill
 
-## Local Operator Flow
+## Local development
 
-For local testing, set local-specific Algolia credentials:
+Keep the plugin disabled and absent from local development eXist-db. Remove legacy module declarations, startup dependencies and runtime JARs before local installations. Use native indexing only. Never run these synchronization tools against that database.
 
-```bash
-EXIST_LOCAL_ALGOLIA_APPLICATION_ID=your-local-algolia-application-id
-EXIST_LOCAL_ALGOLIA_ADMIN_API_KEY=your-local-algolia-admin-api-key
+## Diagnosing drift
+
+Read the [status and recovery guide](../operations.md) first. Use the commands below only for the intended environment. A replay writes live records. Refresh status only after verifying that the snapshots and live records agree.
+
+Use the explicit verification command to compare exact `objectID` sets for one collection tree:
+
+```sh
+./scripts/exist-stage.sh verify-collection-sync /db/apps/raskovnik-data/data/MBRT.RDG
+./scripts/exist-production-hotpatch.sh verify-collection-sync /db/apps/raskovnik-data/data/MBRT.RDG
 ```
 
-From the `exist-algolia-index` checkout:
+The check reads the latest local-store snapshot per document directory, filters by exact collection-tree membership, browses the live Algolia index, and compares exact `objectID` sets. It reports:
 
-```bash
-./scripts/exist-local.sh run
+- local count
+- live count
+- missing-in-live count
+- unexpected-in-live count
+- wrong-path live count
+- per-collection live counts
+- small sample mismatches
+- a sync classification and the blast radius for a safe replay
+
+For deeper read-only diagnosis:
+
+```sh
+./scripts/exist-stage.sh inspect-collection-sync /db/apps/raskovnik-data/data/MBRT.RDG
+./scripts/exist-production-hotpatch.sh inspect-collection-sync /db/apps/raskovnik-data/data/MBRT.RDG
 ```
 
-For local Raskovnik data, the normal backfill target should be:
+If the local store is healthy and live Algolia drifted or lost records, prefer the safe replay flow:
 
-```bash
-EXIST_LOCAL_REINDEX_COLLECTION=/db/apps/raskovnik-data/data
+```sh
+./scripts/exist-stage.sh replay-collection-live /db/apps/raskovnik-data/data/MBRT.RDG
+./scripts/exist-production-hotpatch.sh replay-collection-live /db/apps/raskovnik-data/data/MBRT.RDG
 ```
 
-Use `run --skip-reindex` only if you deliberately want to deploy the plugin without immediately backfilling existing data:
+If live/local sync is already clean but `status.json` is stale or incomplete, refresh the status file directly:
 
-```bash
-./scripts/exist-local.sh run --skip-reindex
+```sh
+./scripts/exist-stage.sh refresh-indexing-status /db/apps/raskovnik-data/data/MBRT.RDG
+./scripts/exist-production-hotpatch.sh refresh-indexing-status /db/apps/raskovnik-data/data/MBRT.RDG
 ```
 
-If you need to backfill separately later:
+`reconcile-collection` remains available only as an explicit exceptional fallback. It mutates the local store, is disabled by default for production, and should not be the routine next step after divergence.
 
-```bash
-./scripts/exist-local.sh reindex-collection /db/apps/raskovnik-data/data
-./scripts/exist-local.sh reindex-collection /db/apps/raskovnik-data/data/MBRT.RDG
-```
+When intentionally used, reconcile:
+
+- verifies the collection first
+- no-ops when already synced unless `--force` is used
+- quarantines matching local-store document directories to `algolia-index/quarantine/<index>/<timestamp>__<collection-slug>/`
+- runs `xmldb:reindex(<collection-path>)`
+- re-verifies until the live/local sets match or the command times out
+
+Those quarantine backups are intentional forensic evidence. Keep them until you have confirmed the recovery and no longer need the old snapshots.
+
+Use `./scripts/exist-stage.sh reindex-collection --force /db/apps/raskovnik-data/data/MBRT.RDG` to re-extract the XML and submit any resulting record changes. If live Algolia has drifted and the local snapshot is healthy, use `replay-collection-live` after read-only diagnosis. Keep the `algolia-index/requests/` and `algolia-index/document-jobs/` directories with the local index store when backing up eXist.
+
+### Incident note
+
+The motivating example was a staging `GE.RKMD` incident where the local store still represented the full collection tree, live Algolia no longer did, and an ordinary reindex produced only small diffs instead of a full republish. The initiating record loss remains unknown; the new commands close the persistence gap that let that bad state survive verification.
 
 ## Staging Operator Flow
 
