@@ -179,11 +179,15 @@ Before publishing or promoting an affected component, verify fresh evidence for 
 
 Continue to apply the [pre-release security gate](#pre-release-security-gate). Check Java, Scala/sbt, the Algolia SDK, and the eXist compatibility pin throughout development. Check the resolved runtime graph and scan the exact assembled JAR in archive-aware mode. Verify the scanner recognized expected bundled components and check against archive inventory when metadata is missing. Test the one-entry update offline with synthetic data or in the previously authorized shared staging workflow, never against local Raskovnik eXist or live Algolia during a security scan.
 
+## Integration and CI efficiency
+
+Identify the target, CI triggers, required checks and deployment effects before pushing. Assemble related changes in focused commits locally. Run inexpensive checks first and avoid intermediate pushes that repeat expensive validation. Reuse an existing PR when suitable. Keep unrelated work, urgent fixes and independently deployable changes separate.
+
+Review changes independently. Reuse evidence only within its tested revision, base, environment and scope. Diagnose shared failures once. Use one PR per coherent batch where PRs apply. Run the full applicable suite on the combined candidate and retain required post-merge checks. Confirm the head and target before merging. Verify integration and recheck source tips before closing superseded PRs. Record validation runs, deferrals and what would unblock them. Preserve all authorization, release and deployment gates.
+
 ### Routine dependency updates
 
-Group compatible patch and minor updates by repository and package ecosystem. Start from the current integration branch. Check each update with its prerequisites in isolation where practical, then test the combined result. Keep one focused commit per update when preparing changes manually. Reuse a suitable grouped Dependabot PR.
-
-Open one PR per compatible batch. Run the full applicable CI suite on the combined candidate and keep required post-merge checks. Avoid separate PRs just to repeat the same checks. Split out major upgrades, urgent security fixes and changes that need independent compatibility review. Record the reason for each deferral and what would unblock it. Keep all release and deployment gates in force.
+Start from the current integration branch. Prefer grouped patch and minor updates within each ecosystem. Review direct and transitive lockfile changes, including hidden major upgrades, and confirm actual test coverage. Test updates with their prerequisites in isolation where practical. Compatible updates across ecosystems may share validation after individual review, including separately assessed majors. Keep security fixes distinct from routine updates in tracking and commits. Separate any changes that require independent validation or rollback.
 
 Target `dev`. Dependabot follows the repository default for both ecosystems. Test each update with its prerequisites on a topic branch in the primary checkout. Apply the [worktree exceptions](#branches-first) only when needed. For assembly changes, compare JAR contents and dependency scans against the baseline and run the isolated Java 8 fixture without live Algolia writes. Check provided libraries against eXist. Run the complete OS and JDK matrix and release fixtures on the combined PR. Use stacked PRs only for genuine dependencies that benefit from separate review.
 
