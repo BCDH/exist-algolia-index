@@ -123,11 +123,10 @@ def build_runtime(args, root):
     require(not any("algolia" in p.name.lower() for p in runtime), "Use clean upstream eXist libraries")
     # Compile a pair of scratch-harness sources in the project's existing test build.
     # Only the benchmark classes and the packaged main plugin are copied into the runtime.
-    sources = ", ".join(f"file({json.dumps(str(HERE / n))})" for n in ("NativeBench.java", "BatchFakeSink.scala"))
-    build = ["sbt", "--batch",
-             f"set Test / unmanagedSources ++= Seq({sources})",
-             'set Test / javacOptions := Seq("--release", "17", "-proc:none")',
-             "Test / compile", "show Compile / packageBin", "export Test / fullClasspath"]
+    commands = [f"set Test / unmanagedSourceDirectories += file({json.dumps(str(HERE))})",
+                'set Test / javacOptions := Seq("--release", "17", "-proc:none")',
+                "Test / compile", "benchmarkInputs"]
+    build = ["sbt", "--batch", "; ".join(commands)]
     repo = HERE.parents[1]
     env = dict(os.environ, JAVA_HOME=str(args.java_home), PATH=str(args.java_home / "bin") + os.pathsep + os.environ["PATH"])
     log = root / "build.log"
@@ -135,9 +134,8 @@ def build_runtime(args, root):
         proc = subprocess.run(build, cwd=repo, env=env, stdout=out, stderr=subprocess.STDOUT)
     require(proc.returncode == 0, f"Benchmark build failed. See {log}")
     lines = log.read_text(encoding="utf-8").splitlines()
-    exports = [line.strip() for line in lines if line.startswith("/") and os.pathsep in line and "/test-classes" in line]
-    packages = [Path(line[len("[info] "):].strip()) for line in lines
-                if line.startswith("[info] /") and Path(line[len("[info] "):].strip()).name.startswith("exist-algolia-index_") and line.strip().endswith(".jar")]
+    exports = [line.split("=", 1)[1] for line in lines if line.startswith("benchmark-classpath=")]
+    packages = [Path(line.split("=", 1)[1]) for line in lines if line.startswith("benchmark-jar=")]
     require(len(exports) == len(packages) == 1, f"Could not identify the sbt classpath and package in {log}")
     cp = [Path(path) for path in exports[0].split(os.pathsep)]
     test_classes = next(p for p in cp if p.is_dir() and p.name == "test-classes")
