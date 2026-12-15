@@ -17,7 +17,7 @@ This README covers the build, manual installation, and general configuration of 
 
 Requirements: Java 17, `sbt`.
 
-Use the sbt 1.x version pinned in `project/build.properties`. The [sbt 2 migration](https://github.com/BCDH/exist-algolia-index/pull/36) is blocked because `sbt-xjc` 0.10 has no `sbt-xjc_sbt2_3` artifact. Before upgrading, verify that a compatible plugin or replacement generates equivalent JAXB classes from the configuration schema.
+Use the sbt version pinned in `project/build.properties`. During compilation, sbt runs GlassFish XJC on `src/main/resources/xsd/exist-algolia-index-config.xsd` to generate the JAXB configuration classes. Edit the schema and run `sbt compile` to regenerate the sources under `target/`. The compiler runs on a separate classpath and stays out of the assembly.
 
 Run `sbt "Compile / headerCheck" "Test / headerCheck"` to check the license references in Java and Scala files. For new project files, use `sbt "Compile / headerCreate" "Test / headerCreate"` and review the diff. Preserve existing copyright and license notices. The build checks the original BSD notice in `ExistSpecHelper.scala` separately.
 
