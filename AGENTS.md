@@ -165,7 +165,13 @@ Recent successful staging validation for the 1.1.3-SNAPSHOT candidate on 2026-05
 
 ## Dependency and security maintenance
 
-At the start of Raskovnik work, check the latest [workspace maintenance queue](https://github.com/ttasovac/dotfiles/issues?q=is%3Aissue+%22Raskovnik+workspace+maintenance%22) alongside the Git review. Surface urgent findings and anything that affects the current task. If the evidence is missing, stale, or inaccessible, say so. Routine unrelated work can continue.
+At the start of Raskovnik work, check the latest [workspace maintenance queue](https://github.com/ttasovac/dotfiles/issues?q=is%3Aissue+%22Raskovnik+workspace+maintenance%22) alongside the Git review. Use the authenticated GitHub CLI directly and skip the GitHub connector for this check.
+
+```sh
+gh issue list --repo ttasovac/dotfiles --state all --search '"Raskovnik workspace maintenance" in:title sort:updated-desc' --limit 1 --json number,title,updatedAt,state,body,url
+```
+
+Surface urgent findings and anything that affects the current task. Report an access problem only if `gh` fails to access the queue. Flag missing or stale evidence, including an empty search result. Routine unrelated work can continue.
 
 Before publishing or promoting an affected component, verify fresh evidence for the exact artifact and target environment. Record the observed version, advisory or support status, applicability, compatible fix or mitigation, and owner. Include inherited findings. Do not publish or promote with missing required evidence or unresolved applicable high or critical findings without the maintainer's explicit acceptance for the exact candidate and environment. Divergence from a supported release requires a separate compatibility decision. Alerting and update PRs do not authorize a merge, release, upgrade, or deployment.
 
