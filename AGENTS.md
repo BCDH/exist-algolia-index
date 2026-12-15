@@ -43,14 +43,16 @@ bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh sc
 
 GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `dev` and `master`, and manual dispatches. Topic-branch pushes do not duplicate PR checks.
 
-CI runs on:
+On ordinary pushes and PRs to `dev`, [the CI classifier](scripts/ci_scope.py) selects lightweight validation only for regular Markdown files in its root guide list or under `docs/`. Mixed changes, uncertain comparisons and release or hotfix PRs run full validation. The six assembly checks keep their names and record the documentation decision on Linux without building. The release fixtures still run. Check the job summary before treating a result as platform coverage. All `master` builds and PRs to `master` use the full matrix. Use manual dispatch with the Apple Silicon option off to request full validation.
+
+Full CI runs on:
 
 - `ubuntu-latest`, `macos-26-intel`, `windows-latest`
 - Java `17` and `21`
 
 For optional Apple Silicon compatibility checks, select **Actions → CI → Run workflow** and enable **Run only the two Apple Silicon compatibility jobs**. This runs Java 17 and 21 on `macos-26`. The protected branch and release script require both Intel jobs in the regular matrix.
 
-Each matrix job runs:
+Each full matrix job runs the following commands.
 
 ```sh
 sbt --batch "Compile / headerCheck; Test / headerCheck"
