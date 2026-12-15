@@ -10,7 +10,25 @@ on:
         type: boolean
         default: false
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      docs: ${{ steps.scope.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changes
+        id: scope
+        run: python3 -B scripts/ci_scope.py dev
+
   assemble:
+    needs: scope
+    # Keep every required matrix check present even if classification fails.
+    if: ${{ !cancelled() }}
     name: Build and Test Assembly
     strategy:
       fail-fast: false
@@ -19,36 +37,47 @@ jobs:
           ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.apple_silicon_only
               && '["macos-26"]' || '["ubuntu-latest","macos-26-intel","windows-latest"]') }}
         java: ['17', '21']
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.scope.result == 'success' && needs.scope.outputs.docs == 'true' && 'ubuntu-latest' || matrix.os }}
     steps:
+      - name: Record documentation validation
+        if: needs.scope.result == 'success' && needs.scope.outputs.docs == 'true'
+        run: echo "Documentation only. No assembly or platform tests were run for this check." >> "$GITHUB_STEP_SUMMARY"
       - name: Checkout
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         uses: actions/checkout@v7
       - name: Setup JDK
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
           cache: sbt
       - name: Setup sbt
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         uses: sbt/setup-sbt@v1
       - name: Check source and test licenses
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         shell: bash
         run: sbt --batch "Compile / headerCheck; Test / headerCheck"
       - name: Build
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         shell: bash
         run: sbt --batch -v -Dfile.encoding=UTF-8 assembly
       - name: Test
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         shell: bash
         run: sbt --batch testFull
       - name: Verify dependency license report
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         shell: bash
         run: |
           sbt --batch dumpLicenseReport
           grep -Fq 'com.algolia # algoliasearch #' target/license-reports/exist-algolia-index-licenses.csv
       - name: Verify assembly manifest and scanner inputs
-        if: matrix.os == 'ubuntu-latest' && matrix.java == '21'
+        if: (needs.scope.result != 'success' || needs.scope.outputs.docs != 'true') && matrix.os == 'ubuntu-latest' && matrix.java == '21'
         run: CHECK_BUILT_ASSEMBLY=1 python3 -B scripts/test-release-workflow.py Gates.test_built_assembly
       - name: Cleanup before cache
+        if: needs.scope.result != 'success' || needs.scope.outputs.docs != 'true'
         shell: bash
         run: |
             rm -rf "$HOME/.ivy2/local" || true
@@ -75,5 +104,6 @@ jobs:
             *) echo "::error::Target dev for ordinary changes. Use release/* or hotfix/* for master." && exit 1 ;;
           esac
           test -f release-plan.json
+      - run: python3 -B scripts/test_ci_scope.py
       - run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-release-workflow.py
       - run: bash -n scripts/setup-release-age.sh
