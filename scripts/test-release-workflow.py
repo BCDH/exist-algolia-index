@@ -58,7 +58,7 @@ class Gates(unittest.TestCase):
         with patch.dict(release.os.environ, env), patch.object(release, "get", return_value=SHA), \
              patch.object(release, "api", return_value={"object": {"sha": SHA}}):
             self.assertEqual(release.validate_head(), SHA)
-            for k, v in (("GITHUB_REF", "refs/heads/topic"), ("GITHUB_REPOSITORY", "fork/private"),
+            for k, v in (("GITHUB_REF", "refs/heads/dev"), ("GITHUB_REF", "refs/heads/topic"), ("GITHUB_REPOSITORY", "fork/private"),
                          ("GITHUB_EVENT_NAME", "push")):
                 with patch.dict(release.os.environ, {k: v}), self.assertRaisesRegex(ValueError, "manual dispatch"):
                     release.validate_head()
