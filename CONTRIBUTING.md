@@ -25,3 +25,11 @@ target/scala-2.13/exist-algolia-index-assembly-<version>.jar
 ```
 
 Run `python3 -B scripts/test-release-workflow.py` for the release fixtures. Keep tests isolated from live Algolia and the local development database.
+
+## Branch workflow
+
+- Use `dev` for features, fixes, documentation and dependency updates. Branch from the latest `dev` and target it in the PR.
+- For a release, branch `release/X.Y.Z` from the reviewed `dev` commit. Include the stable version and `release-plan.json` in the PR to `master`.
+- For an urgent release fix, branch `hotfix/<topic>` from `master` and follow the same release procedure.
+- Merge release and hotfix PRs with a merge commit to preserve history. Merging runs CI. Only the [manual release procedure](AGENTS.md#release-procedure) on `master` can publish a JAR.
+- After publication, branch from current `dev`, merge `origin/master` into that topic, resolve conflicts and set the next snapshot. Merge its PR into `dev` with a merge commit. Check that `git merge-base --is-ancestor origin/master origin/dev` succeeds after fetching both branches.
