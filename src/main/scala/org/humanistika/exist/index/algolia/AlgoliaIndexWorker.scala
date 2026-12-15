@@ -97,6 +97,13 @@ class AlgoliaIndexWorker(index: AlgoliaIndex, broker: DBBroker, system: ActorSys
     currentContext.document = Option(document)
     currentContext.mode = Some(mode)
 
+    // Collection reindexing also visits binary resources. Clear the previous
+    // document's config so even a retained listener bypasses this resource.
+    if (document.getResourceType != DocumentImpl.XML_FILE) {
+      indexConfig = None
+      return
+    }
+
     this.indexConfig = Option(document.getCollection().getIndexConfiguration(broker))
           .flatMap(indexSpec => Option(indexSpec.getCustomIndexSpec(AlgoliaIndex.ID).asInstanceOf[Algolia]))
     this.indexConfig.map(listener.configure)

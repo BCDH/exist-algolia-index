@@ -189,29 +189,35 @@ private[algolia] final class DocumentIndexJobs(index: AlgoliaIndex, dataDir: Pat
     }.sorted.mkString("|")
 
   private def process(uri: String, removals: Seq[JsonNode]): Unit = {
-    val resource = Files.createDirectories(jobs.resolve(hash(uri)))
+    val resource = jobs.resolve(hash(uri))
     val pending = resource.resolve("pending.json")
     val confirmed = resource.resolve("confirmed.json")
     val resuming = Files.isRegularFile(pending)
-    var missing = false
+    var xmlAbsent = false
     def next(): Option[JsonNode] = {
       val pool = index.getBrokerPool
       Using.resource(pool.get(Optional.of(pool.getSecurityManager.getSystemSubject))) { broker =>
         val locked = broker.getXMLResource(XmldbURI.create(uri), LockMode.READ_LOCK)
         if (locked == null) {
-          missing = true
+          xmlAbsent = true
           None
         } else Using.resource(locked) { documentLock =>
-          load(pending).orElse {
-            prepareIfChanged(uri, resource, confirmed, pending, broker, documentLock.getDocument)
+          val document = documentLock.getDocument
+          // A binary may have replaced XML since submission. Check before
+          // replaying pending additions, while retaining any XML cleanup.
+          if (document.getResourceType != DocumentImpl.XML_FILE) {
+            xmlAbsent = true
+            None
+          } else load(pending).orElse {
+            prepareIfChanged(uri, resource, confirmed, pending, broker, document)
           }
         }
       }
     }
     // Send batches after releasing the read lock on the XML document.
     next().foreach(deliver(resource, _, confirmed, pending))
-    if (resuming && !missing) next().foreach(deliver(resource, _, confirmed, pending))
-    if (missing) deleteMissingResource(uri, resource, confirmed, pending, removals)
+    if (resuming && !xmlAbsent) next().foreach(deliver(resource, _, confirmed, pending))
+    if (xmlAbsent) deleteMissingResource(uri, resource, confirmed, pending, removals)
   }
 
   private def prepareIfChanged(uri: String, resource: Path, confirmed: Path, pending: Path,
@@ -284,6 +290,7 @@ private[algolia] final class DocumentIndexJobs(index: AlgoliaIndex, dataDir: Pat
   private def prepare(resource: Path, worker: AlgoliaIndexWorker, broker: DBBroker, root: ElementImpl,
                       previous: Option[JsonNode], fingerprint: String): JsonNode = {
     val generation = UUID.randomUUID().toString
+    Files.createDirectories(resource)
     val build = Files.createDirectory(resource.resolve(generation))
     val document = worker.getDocument
     val collection = document.getCollection.getURI.getCollectionPath

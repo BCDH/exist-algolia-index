@@ -138,6 +138,8 @@ The `name` attribute that is available on the "attribute" and "object" elements 
 
 ### Reindexing Existing Data
 
+The plugin indexes XML resources only. eXist’s stored resource type determines eligibility, regardless of the filename. A collection reindex skips binary files such as `post-install.xq`. When the queue encounters an older request for a binary file, it clears the request without extracting content. If the file replaced indexed XML, the plugin removes the old XML records before acknowledging the request.
+
 Installing or updating the plugin does not by itself upload already-present XML documents to Algolia. After installation, reindex each configured collection in eXist so the configured `rootObject`s are serialized and pushed to Algolia.
 
 For in-place XML updates, the plugin registers a document trigger and queues a refresh in the edit's transaction. Changes to the same resource in a single transaction share one request, and aborted transactions are not delivered. The plugin does not request a native document reindex, so eXist's native indexes decide how much of the XML tree needs reindexing. No collection configuration change is needed.

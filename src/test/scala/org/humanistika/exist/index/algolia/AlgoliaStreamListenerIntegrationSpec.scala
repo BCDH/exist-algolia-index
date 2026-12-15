@@ -4,10 +4,12 @@ package org.humanistika.exist.index.algolia
 
 import java.nio.file.{Files, Path, Paths}
 import akka.actor.{ActorRef, ActorSystem, Status}
-import org.exist.collections.CollectionConfiguration
+import org.exist.collections.{Collection, CollectionConfiguration}
+import org.exist.dom.persistent.DocumentImpl
 import org.exist.indexing.IndexWorker
+import org.exist.storage.txn.Txn
 import org.exist.storage.{BrokerPool, DBBroker, ScalaBrokerPoolBridge}
-import org.exist.util.{FileInputSource, MimeType}
+import org.exist.util.{FileInputSource, MimeType, StringInputSource}
 import org.exist.xmldb.XmldbURI
 import org.exist.xquery.value.Sequence
 import org.humanistika.exist.index.algolia.AlgoliaIndex.Authentication
@@ -18,6 +20,7 @@ import AlgoliaStreamListenerIntegrationSpec._
 import ExistAPIHelper._
 import cats.syntax.either._
 
+import scala.jdk.CollectionConverters._
 import scala.util.Using
 import scala.concurrent.duration._
 
@@ -36,6 +39,83 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
 
 
   "AlgoliaStreamListener when indexing a document" should {
+
+    "skip binary XQuery scripts when reindexing mixed collections and draining old requests" in new AkkaTestkitSpecs2Support {
+      implicit val brokerPool: BrokerPool = getBrokerPool
+      val index = createAndRegisterAlgoliaIndex(system, Some(testActor), committedJobs = true)
+      val parent = XmldbURI.create("/db/test-binary")
+      val dictionaries = Seq(parent.append("ISJ.PERSJ"), parent.append("MBRT.RDG"))
+      val script = XmldbURI.create("post-install.xq")
+      def queued: Long = queuedRequests(index)
+
+      expectMsgType[Authentication]
+      storeCollectionConfig(index, parent, getTestResource("integration/basic/collection.xconf")) must beRight
+      withBroker { broker =>
+        injectAlgoliaIndexWorkerIfNotPresent(broker, index)
+        withTxn { txn =>
+          dictionaries.foreach { uri =>
+            Using.resource(broker.getOrCreateCollection(txn, uri)) { collection =>
+              broker.saveCollection(txn, collection)
+              storeBinaryScript(broker, txn, collection, script)
+            }
+          }
+          queued mustEqual 0L
+        }
+      }.flatMap(identity) must beRight
+
+      storeTestDocument(index, dictionaries.head, getTestResource("integration/basic/VSK.TEST.xml"))
+      expectMsgType[DeliverChanges](15.seconds).changes.additions.size mustEqual 5
+      lastSender ! Status.Success(())
+      awaitCond(queued == 0L, 10.seconds)
+
+      withBroker { broker =>
+        injectAlgoliaIndexWorkerIfNotPresent(broker, index)
+        withTxn { txn =>
+          broker.reindexCollection(txn, parent)
+          // Uncommitted requests cannot drain yet. Only the XML document belongs here.
+          queued mustEqual 1L
+        }
+      }.flatMap(identity) must beRight
+      awaitCond(queued == 0L, 10.seconds)
+
+      // Reproduce requests persisted by earlier plugin versions.
+      withTxn { txn =>
+        dictionaries.foreach(uri => index.deferDocument(txn, uri.append(script).toString) must beTrue)
+        queued mustEqual 2L
+      } must beRight
+      awaitCond(queued == 0L, 10.seconds)
+      expectNoMessage(250.millis)
+    }
+
+    "remove pending XML records instead of replaying them after binary replacement" in new AkkaTestkitSpecs2Support {
+      implicit val brokerPool: BrokerPool = getBrokerPool
+      val index = createAndRegisterAlgoliaIndex(system, Some(testActor), committedJobs = true)
+      val uri = XmldbURI.create("/db/test-binary-replacement")
+      storeCollectionConfig(index, uri, getTestResource("integration/basic/collection.xconf")) must beRight
+      storeTestDocument(index, uri, getTestResource("integration/basic/VSK.TEST.xml"))
+      expectMsgType[Authentication]
+      val first = expectMsgType[DeliverChanges](15.seconds)
+      first.changes.additions.size mustEqual 5
+
+      // Replace the source while the first batch is still awaiting acknowledgement.
+      withBroker { broker =>
+        injectAlgoliaIndexWorkerIfNotPresent(broker, index)
+        withTxn { txn =>
+          Using.resource(broker.getCollection(uri)) { collection =>
+            val name = XmldbURI.create("VSK.TEST.xml")
+            collection.removeXMLResource(txn, broker, name)
+            storeBinaryScript(broker, txn, collection, name)
+          }
+        }
+      }.flatMap(identity) must beRight
+      lastSender ! Status.Failure(new java.io.IOException("fixture offline"))
+      val cleanup = expectMsgType[DeliverChanges](15.seconds)
+      cleanup.changes.additions must beEmpty
+      cleanup.changes.updates must beEmpty
+      cleanup.changes.deletions.size mustEqual 5
+      lastSender ! Status.Success(())
+      awaitCond(queuedRequests(index) == 0L, 10.seconds)
+    }
 
     "publish committed XML once and skip an identical write and reindex" in new AkkaTestkitSpecs2Support {
       implicit val brokerPool: BrokerPool = getBrokerPool
@@ -110,8 +190,7 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
       initial.changes.additions.size mustEqual 5
       lastSender ! Status.Success(())
 
-      val requests = index.getDataDir.resolve("algolia-index").resolve("requests")
-      def queued: Long = Using.resource(Files.walk(requests))(_.filter(_.getFileName.toString.endsWith(".json")).count())
+      def queued: Long = queuedRequests(index)
       awaitCond(queued == 0L, 10.seconds)
       val doc = s"doc('${collection.append("VSK.TEST.xml")}')"
       def entry(id: String): String = s"id('VSK.SR.$id', $doc)"
@@ -751,6 +830,23 @@ class AlgoliaStreamListenerIntegrationSpec extends Specification with ExistServe
         }
       }
     }.get.flatten
+  }
+
+  private def storeBinaryScript(broker: DBBroker, txn: Txn, collection: Collection, name: XmldbURI): Unit = {
+    Using.resource(new StringInputSource("()".getBytes(java.nio.charset.StandardCharsets.UTF_8))) { source =>
+      broker.storeDocument(txn, name, source, MimeType.XQUERY_TYPE, collection)
+    }
+    collection.getDocument(broker, name).getResourceType mustEqual DocumentImpl.BINARY_FILE
+  }
+
+  private def queuedRequests(index: AlgoliaIndex): Long = {
+    val requests = index.getDataDir.resolve("algolia-index").resolve("requests")
+    // List names only. The worker may acknowledge a file while we count it.
+    Using.resource(Files.list(requests)) { apps =>
+      apps.iterator().asScala.filter(Files.isDirectory(_)).map { app =>
+        Using.resource(Files.list(app))(_.filter(_.getFileName.toString.endsWith(".json")).count())
+      }.sum
+    }
   }
 
   private def storeTestDocument(algoliaIndex: AlgoliaIndex, testCollectionPath: XmldbURI, documentFile: Path)(implicit brokerPool: BrokerPool): (Int, Int) = {
