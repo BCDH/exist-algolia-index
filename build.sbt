@@ -6,6 +6,9 @@ ThisBuild / versionScheme := Some("semver-spec")
 
 // Keep the schema compiler out of the plugin's runtime and assembly classpaths.
 lazy val Xjc = config("xjc").hide
+lazy val generateBindings = taskKey[Seq[File]]("Generate JAXB configuration sources with XJC")
+lazy val benchmarkInputs = taskKey[Unit]("Report the packaged plugin and classpath for the offline benchmark")
+lazy val releaseInputs = taskKey[Unit]("Report the actual release classpaths and compiled classes for scanning")
 
 lazy val root = Project("exist-algolia-index", file("."))
   .configs(Xjc)
@@ -13,15 +16,20 @@ lazy val root = Project("exist-algolia-index", file("."))
     name := "exist-algolia-index",
     organization := "org.humanistika.exist.index.algolia",
     scalaVersion := "2.13.17",
-    licenses := Seq("GNU General Public License, version 3" -> url("http://opensource.org/licenses/gpl-3.0")),
-    homepage := Some(url("https://github.com/bcdh/exist-algolia-index")),
+    // Integration fixtures use filesystem paths, including the eXist configuration.
+    exportJars := false,
+    // Preserve the assembly and report locations used by deployment scripts and CI.
+    crossTarget := baseDirectory.value / "target" / ("scala-" + scalaBinaryVersion.value),
+    licenseReportDir := baseDirectory.value / "target" / "license-reports",
+    licenses := Seq("GNU General Public License, version 3" -> uri("http://opensource.org/licenses/gpl-3.0")),
+    homepage := Some(uri("https://github.com/bcdh/exist-algolia-index")),
     startYear := Some(2016),
     description := "An eXist-db Index Plugin for Indexing with Algolia",
     organizationName := "Belgrade Center for Digital Humanities",
-    organizationHomepage := Some(url("http://bcdh.org")),
+    organizationHomepage := Some(uri("http://bcdh.org")),
     javacOptions ++= Seq("--release", "8"),
     scmInfo := Some(ScmInfo(
-      url("https://github.com/bcdh/exist-algolia-index"),
+      uri("https://github.com/bcdh/exist-algolia-index"),
       "scm:git@github.com:bcdh/exist-algolia-index.git")
     ),
     developers := List(
@@ -29,13 +37,13 @@ lazy val root = Project("exist-algolia-index", file("."))
         id = "adamretter",
         name = "Adam Retter",
         email = "adam@evolvedbinary.com",
-        url = url("https://www.evolvedbinary.com")
+        url = uri("https://www.evolvedbinary.com")
       ),
       Developer(
         id = "mamroure",
         name = "Younes Bahloul",
         email = "younes@evolvedbinary.com",
-        url = url("https://www.evolvedbinary.com")
+        url = uri("https://www.evolvedbinary.com")
       )
     ),
     // A separate line comment keeps headerCreate from replacing historical copyright blocks.
@@ -44,7 +52,7 @@ lazy val root = Project("exist-algolia-index", file("."))
       HeaderFileType.scala -> HeaderCommentStyle.cppStyleLineComment,
       HeaderFileType.java  -> HeaderCommentStyle.cppStyleLineComment
     ),
-    Test / headerSources := {
+    Test / headerSources := Def.uncached {
       val helper = (Test / scalaSource).value / "org/humanistika/exist/index/algolia/ExistSpecHelper.scala"
       // This file carries Adam Retter's own BSD notice. Never insert a GPL header into it.
       val sources = (Test / headerSources).value
@@ -60,7 +68,8 @@ lazy val root = Project("exist-algolia-index", file("."))
       "org.glassfish.jaxb" % "jaxb-xjc" % jaxbImplV % Xjc,
       "org.glassfish.jaxb" % "jaxb-runtime" % jaxbImplV % Xjc
     ),
-    Compile / sourceGenerators += Def.task {
+    Compile / sourceGenerators += generateBindings.taskValue,
+    generateBindings := Def.uncached {
       import scala.sys.process.Process
 
       val schema = (Compile / resourceDirectory).value / "xsd" / "exist-algolia-index-config.xsd"
@@ -68,19 +77,19 @@ lazy val root = Project("exist-algolia-index", file("."))
       val jars = update.value.select(configurationFilter(Xjc.name))
       val javaExe = file(sys.props("java.home")) / "bin" / "java"
       val log = streams.value.log
-      val generate = FileFunction.cached(streams.value.cacheDirectory / "xjc", FilesInfo.hash, FilesInfo.hash) { _: Set[File] =>
+      val generate = FileFunction.cached(streams.value.cacheDirectory / "xjc", FilesInfo.hash, FilesInfo.hash) { (_: Set[File]) =>
         log.info("Generating JAXB bindings from " + schema.getName)
         IO.delete(output)
         IO.createDirectory(output)
         val command = Seq(javaExe.getAbsolutePath, "-cp", jars.mkString(java.io.File.pathSeparator),
           "com.sun.tools.xjc.XJCFacade", "-no-header", "-d", output.getAbsolutePath, schema.getAbsolutePath)
         if (Process(command).! != 0) sys.error("XJC failed for " + schema)
-        val sources = (output ** "*.java").get.toSet
+        val sources = (output ** "*.java").get().toSet
         if (sources.isEmpty) sys.error("XJC generated no Java sources")
         sources
       }
       generate(jars.toSet + schema).toSeq.sortBy(_.getPath)
-    }.taskValue,
+    },
     libraryDependencies ++= {
 
   val catsCoreV = "2.13.0"
@@ -98,23 +107,24 @@ lazy val root = Project("exist-algolia-index", file("."))
         "jakarta.xml.bind" % "jakarta.xml.bind-api" % jaxbApiV % Provided,
         "org.glassfish.jaxb" % "jaxb-runtime" % jaxbImplV % Provided,
 
-        "org.clapper" %% "grizzled-slf4j" % "1.3.4"
-          exclude("org.slf4j", "slf4j-api"),
+        ("org.clapper" %% "grizzled-slf4j" % "1.3.4")
+          .exclude("org.slf4j" % "slf4j-api"),
 
         "org.exist-db" % "exist-core" % existV % Provided,
         "net.sf.saxon" % "Saxon-HE" % "9.9.1-8" % Provided,
-        "com.fasterxml.jackson.core" % "jackson-core" % jacksonV % Provided,
+        // The sbt 1 assembly bundled this version. A provided dependency lets the SDK pull in 2.9.4 on sbt 2.
+        "com.fasterxml.jackson.core" % "jackson-core" % jacksonV,
         "commons-codec" % "commons-codec" % "1.23.0" % Provided,
 
-        "com.fasterxml.jackson.core" % "jackson-databind" % jacksonV
-          exclude("com.fasterxml.jackson.core", "jackson-core"),
-        "com.algolia" % "algoliasearch" % algoliaV
-          exclude("org.apache.httpcomponents", "*"),
-        "com.algolia" % "algoliasearch-common" % algoliaV
-          exclude("com.fasterxml.jackson.core", "jackson-core")
-          exclude("com.fasterxml.jackson.core", "jackson-databind")
-          exclude("org.apache.commons", "commons-lang3")
-          exclude("org.slf4j", "slf4j-api"),
+        ("com.fasterxml.jackson.core" % "jackson-databind" % jacksonV)
+          .exclude("com.fasterxml.jackson.core" % "jackson-core"),
+        ("com.algolia" % "algoliasearch" % algoliaV)
+          .exclude("org.apache.httpcomponents" % "*"),
+        ("com.algolia" % "algoliasearch-common" % algoliaV)
+          .exclude("com.fasterxml.jackson.core" % "jackson-core")
+          .exclude("com.fasterxml.jackson.core" % "jackson-databind")
+          .exclude("org.apache.commons" % "commons-lang3")
+          .exclude("org.slf4j" % "slf4j-api"),
 
         "com.typesafe.akka" %% "akka-actor" % akkaV,
         "com.typesafe.akka" %% "akka-testkit" % akkaV,
@@ -130,17 +140,35 @@ lazy val root = Project("exist-algolia-index", file("."))
     resolvers += Resolver.mavenLocal
   )
 
-// Fancy up the Assembly JAR
-Compile / packageBin / packageOptions += {
+// sbt 2 exports virtual references. Resolve them here before handing paths to the scanner.
+releaseInputs := Def.uncached {
+  val converter = fileConverter.value
+  def jars(cp: Classpath) = cp.map(entry => converter.toPath(entry.data)).filter(_.toString.endsWith(".jar"))
+  val runtime = jars((Runtime / dependencyClasspath).value)
+  val bundled = jars((assembly / fullClasspath).value)
+  println("release-runtime=" + runtime.mkString(java.io.File.pathSeparator))
+  println("release-assembly=" + bundled.mkString(java.io.File.pathSeparator))
+  println("release-classes=" + (Compile / classDirectory).value.getAbsolutePath)
+}
+
+benchmarkInputs := Def.uncached {
+  val converter = fileConverter.value
+  val cp = (Test / fullClasspath).value.map(entry => converter.toPath(entry.data))
+  val jar = converter.toPath((Compile / packageBin).value)
+  println("benchmark-classpath=" + cp.mkString(java.io.File.pathSeparator))
+  println("benchmark-jar=" + jar)
+}
+
+// Preserve the source revision in the assembled JAR.
+Compile / packageBin / packageOptions += Def.uncached {
   import java.text.SimpleDateFormat
   import java.util.Calendar
-  import java.util.jar.Manifest
-  import scala.sys.process._
+  import scala.sys.process.*
 
   val gitCommit = "git rev-parse HEAD".!!.trim
   val gitTag = s"git name-rev --tags --name-only $gitCommit".!!.trim
 
-  val additional = Map(
+  Package.ManifestAttributes(
     "Build-Timestamp" -> new SimpleDateFormat("yyyyMMddHHmmss").format(Calendar.getInstance.getTime),
     "Built-By" -> sys.props("user.name"),
     "Build-Tag" -> gitTag,
@@ -152,12 +180,6 @@ Compile / packageBin / packageOptions += {
     "Build-Version" -> "N/A",
     "License" -> "GNU General Public License, version 3"
   )
-
-  val manifest = new Manifest
-  val attributes = manifest.getMainAttributes
-  for((k, v) <- additional)
-    attributes.putValue(k, v)
-  Package.JarManifest(manifest)
 }
 
 Compile / assembly / artifact := {

@@ -229,15 +229,24 @@ def scan_coverage(assembly_jar, inputs, assembly_report, dependency_report, own_
 
 
 def export_jars(commands, build_dir):
-    ansi = re.compile(r"\033\[[0-?]*[ -/]*[@-~]")
-    transcript = get("sbt", "--batch", "-Dfile.encoding=UTF-8", *commands)
+    transcript = get("sbt", "--batch", "-Dfile.encoding=UTF-8", "; ".join([*commands, "releaseInputs"]))
     (build_dir / "classpath.log").write_text(transcript + "\n")
-    lines = [ansi.sub("", line).strip() for line in transcript.splitlines()]
-    exported = [line for line in lines if line.startswith("/") and ".jar" in line]
-    need(len(exported) == 2, "Expected two complete runtime and assembly classpath exports")
-    paths = sorted({Path(x) for line in exported for x in line.split(os.pathsep) if x.endswith(".jar")})
-    need(paths and all(p.is_absolute() and p.is_file() for p in paths), "Incomplete classpath JAR inventory")
-    return paths
+    lines = re.sub(r"\033\[[0-?]*[ -/]*[@-~]", "", transcript).splitlines()
+
+    def field(name):
+        values = [line[len(name) + 1:] for line in lines if line.startswith(name + "=")]
+        need(len(values) == 1 and values[0], f"Missing or duplicate sbt output for {name}")
+        return values[0]
+
+    jars = set()
+    for name in ("release-runtime", "release-assembly"):
+        paths = [Path(value) for value in field(name).split(os.pathsep)]
+        need(all(p.suffix == ".jar" and p.is_absolute() and p.is_file() for p in paths),
+             f"Incomplete JAR inventory for {name}")
+        jars.update(paths)
+    classes = Path(field("release-classes"))
+    need(classes.is_absolute() and classes.is_dir(), "Missing compiled plugin classes")
+    return sorted(jars), classes
 
 
 def prepare(output):
@@ -259,7 +268,7 @@ def prepare(output):
         work = Path(work).resolve()
         for directory in ("runtime", "assembly"):
             (work / directory).mkdir()
-        jars = export_jars(["test", "assembly", "export Runtime / dependencyClasspath", "export assembly / fullClasspath"], work)
+        jars, classes = export_jars(["testFull", "assembly"], work)
         jar = work / "assembly" / name
         shutil.copyfile(Path("target/scala-2.13") / name, jar)
         verify_manifest(jar, version, sha)
@@ -275,7 +284,7 @@ def prepare(output):
         now = dt.datetime.now(dt.timezone.utc)
         fresh_databases(dbs, now)
         reports = [json.loads((work/f"{d}.json").read_text()) for d in ("assembly", "runtime")]
-        coverage = scan_coverage(jar, inputs, *reports, Path("target/scala-2.13/classes"))
+        coverage = scan_coverage(jar, inputs, *reports, classes)
         evidence = {"sha": sha, "version": version, "ci_run": ci_run, "jar_sha256": sha256(jar), "plan": plan,
                     "scanned_at": now.isoformat(), "scanner": SCANNER, "database": dbs, "coverage": coverage}
         (work / "candidate.json").write_text(json.dumps(evidence, indent=2) + "\n")

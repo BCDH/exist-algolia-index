@@ -33,18 +33,21 @@ jobs:
         uses: sbt/setup-sbt@v1
       - name: Check source and test licenses
         shell: bash
-        run: sbt --batch "Compile / headerCheck" "Test / headerCheck"
+        run: sbt --batch "Compile / headerCheck; Test / headerCheck"
       - name: Build
         shell: bash
         run: sbt --batch -v -Dfile.encoding=UTF-8 assembly
       - name: Test
         shell: bash
-        run: sbt --batch test
+        run: sbt --batch testFull
       - name: Verify dependency license report
         shell: bash
         run: |
           sbt --batch dumpLicenseReport
           grep -Fq 'com.algolia # algoliasearch #' target/license-reports/exist-algolia-index-licenses.csv
+      - name: Verify assembly manifest and scanner inputs
+        if: matrix.os == 'ubuntu-latest' && matrix.java == '21'
+        run: CHECK_BUILT_ASSEMBLY=1 python3 -B scripts/test-release-workflow.py Gates.test_built_assembly
       - name: Cleanup before cache
         shell: bash
         run: |

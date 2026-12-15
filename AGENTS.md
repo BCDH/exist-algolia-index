@@ -27,7 +27,7 @@ After confirming plugin absence, use `RASKOVNIK_SKIP_ALGOLIA_VERIFICATION=1` for
 Run these from this repo unless noted.
 
 ```sh
-sbt test
+sbt testFull
 sbt assembly
 git diff --check
 ./scripts/test-indexing-status-verifier.sh
@@ -53,13 +53,13 @@ For optional Apple Silicon compatibility checks, select **Actions → CI → Run
 Each matrix job runs:
 
 ```sh
-sbt --batch "Compile / headerCheck" "Test / headerCheck"
+sbt --batch "Compile / headerCheck; Test / headerCheck"
 sbt --batch -v -Dfile.encoding=UTF-8 assembly
-sbt --batch test
+sbt --batch testFull
 sbt --batch dumpLicenseReport
 ```
 
-For release work, local `sbt test` and `sbt assembly` are necessary but not a substitute for CI. After pushing release-prep changes or release commits, check the GitHub Actions result:
+For release work, local `sbt testFull` and `sbt assembly` are necessary but not a substitute for CI. After pushing release-prep changes or release commits, check the GitHub Actions result:
 
 ```sh
 gh run list --repo BCDH/exist-algolia-index --limit 5
@@ -317,7 +317,7 @@ The sibling `raskovnik-backend` and `raskovnik-frontend` worktrees are often dir
 Do not create a release tag or publish a GitHub Release until:
 
 - `git diff --check` passes.
-- `sbt test` passes.
+- `sbt testFull` passes.
 - `sbt assembly` passes.
 - `./scripts/test-indexing-status-verifier.sh` passes.
 - Staging smoke install/reindex passes when requested.

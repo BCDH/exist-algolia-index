@@ -5,6 +5,7 @@ import copy
 import datetime as dt
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -91,6 +92,37 @@ class Gates(unittest.TestCase):
                       dict(findings={FINDING: "ignored"})):
             with self.assertRaises(ValueError):
                 release.validate_review(dict(review, **wrong), candidate)
+
+    def test_classpath_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve()
+            jar = work / "runtime.jar"
+            other = work / "assembly only.jar"
+            jar.touch()
+            other.touch()
+            runtime = f"release-runtime={jar}"
+            assembly = f"release-assembly={jar}{os.pathsep}{other}"
+            classes = f"release-classes={work}"
+            lines = [runtime, assembly, classes]
+            with patch.object(release, "get", return_value="\n".join(lines)) as get:
+                paths, directory = release.export_jars(["testFull", "assembly"], work)
+                self.assertEqual(paths, sorted([jar, other]))
+                self.assertEqual(directory, work)
+                self.assertEqual(get.call_args.args[-1], "testFull; assembly; releaseInputs")
+            for bad in (lines[1:], lines[:2], [runtime, classes], lines + [runtime],
+                        [runtime, assembly + os.pathsep + "missing.jar", classes]):
+                with patch.object(release, "get", return_value="\n".join(bad)), self.assertRaises(ValueError):
+                    release.export_jars([], work)
+
+    @unittest.skipUnless(os.environ.get("CHECK_BUILT_ASSEMBLY") == "1", "requires a built assembly")
+    def test_built_assembly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            jars, classes = release.export_jars([], Path(tmp))
+        self.assertTrue((classes / "org/humanistika/exist/index/algolia/AlgoliaIndex.class").is_file())
+        self.assertFalse(any(p.name.startswith("jaxb-xjc-") for p in jars))
+        version = Path("version.sbt").read_text().split('"')[1]
+        jar = Path("target/scala-2.13") / f"exist-algolia-index-assembly-{version}.jar"
+        release.verify_manifest(jar, version, release.get("git", "rev-parse", "HEAD"))
 
     def test_incomplete_archives_and_java_compatibility(self):
         with tempfile.TemporaryDirectory() as tmp:
