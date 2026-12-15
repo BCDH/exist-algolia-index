@@ -4,7 +4,11 @@ val jaxbImplV = "3.0.2"
 
 ThisBuild / versionScheme := Some("semver-spec")
 
+// Keep the schema compiler out of the plugin's runtime and assembly classpaths.
+lazy val Xjc = config("xjc").hide
+
 lazy val root = Project("exist-algolia-index", file("."))
+  .configs(Xjc)
   .settings(
     name := "exist-algolia-index",
     organization := "org.humanistika.exist.index.algolia",
@@ -52,10 +56,31 @@ lazy val root = Project("exist-algolia-index", file("."))
       }
       sources.filterNot(_ == helper)
     },
-    xjcLibs := Seq(
-          "org.glassfish.jaxb" % "jaxb-xjc"           % jaxbImplV,
-          "org.glassfish.jaxb" % "jaxb-runtime"       % jaxbImplV
+    libraryDependencies ++= Seq(
+      "org.glassfish.jaxb" % "jaxb-xjc" % jaxbImplV % Xjc,
+      "org.glassfish.jaxb" % "jaxb-runtime" % jaxbImplV % Xjc
     ),
+    Compile / sourceGenerators += Def.task {
+      import scala.sys.process.Process
+
+      val schema = (Compile / resourceDirectory).value / "xsd" / "exist-algolia-index-config.xsd"
+      val output = (Compile / sourceManaged).value / "xjc"
+      val jars = update.value.select(configurationFilter(Xjc.name))
+      val javaExe = file(sys.props("java.home")) / "bin" / "java"
+      val log = streams.value.log
+      val generate = FileFunction.cached(streams.value.cacheDirectory / "xjc", FilesInfo.hash, FilesInfo.hash) { _: Set[File] =>
+        log.info("Generating JAXB bindings from " + schema.getName)
+        IO.delete(output)
+        IO.createDirectory(output)
+        val command = Seq(javaExe.getAbsolutePath, "-cp", jars.mkString(java.io.File.pathSeparator),
+          "com.sun.tools.xjc.XJCFacade", "-no-header", "-d", output.getAbsolutePath, schema.getAbsolutePath)
+        if (Process(command).! != 0) sys.error("XJC failed for " + schema)
+        val sources = (output ** "*.java").get.toSet
+        if (sources.isEmpty) sys.error("XJC generated no Java sources")
+        sources
+      }
+      generate(jars.toSet + schema).toSeq.sortBy(_.getPath)
+    }.taskValue,
     libraryDependencies ++= {
 
   val catsCoreV = "2.13.0"
