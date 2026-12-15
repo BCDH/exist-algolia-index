@@ -195,7 +195,7 @@ Use a temporary linked worktree only when a task needs simultaneous checkouts, i
 
 At task completion, remove every temporary worktree you created after verifying preservation. Check for active use, locks, Git operations, staged and unstaged changes, untracked files and valuable ignored files. Confirm that all work to keep, including detached commits and any unique commits in the worktree reflog, is preserved on retained branches or in a verified backup.
 
-Run `git worktree remove` without force from the primary checkout. Verify the remaining checkouts with `git worktree list` and confirm that the branches are intact. If work is unfinished or safe removal is blocked, report the path, branch or commit, reason and remaining cleanup at handoff. Flag unexpected or abandoned worktrees during workspace review. Branch deletion requires separate authorization.
+Run `git worktree remove` without force from the primary checkout. Verify the remaining checkouts with `git worktree list` and confirm that the branches are intact. If work is unfinished or safe removal is blocked, report the path, branch or commit, reason and remaining cleanup at handoff. Flag unexpected or abandoned worktrees during workspace review. Branch deletion requires separate authorization except for routine cleanup explicitly permitted by the global Git branch lifecycle policy. Preserve permanent branches, active worktrees, backups and any unverified work.
 
 ## Temporary artifact cleanup
 
