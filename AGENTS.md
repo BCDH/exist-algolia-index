@@ -211,7 +211,9 @@ Keep recovery bundles until the work they protect is safely integrated or explic
 
 ## Workspace Git review
 
-At every Raskovnik start or resume, review all repos in `dotfiles/code/workspaces/raskovnik-fullstack.code-workspace` yourself. A clean tree or synced upstream cannot prove integration.
+At every Raskovnik start or resume, run `infra local branches:review --json` once for the six checkouts. From any shell use `python3 -B "$HOME/Development/ttasovac/dotfiles/scripts/maintenance/branches.py" review --json`. Read `summary` and use `inventory` for the full branch report. Review the evidence yourself. A complete run covers the mechanical checks below, so avoid repeating them. Read target instructions, inspect pending work and verify ambiguous histories, release roles and required checks separately.
+
+If the command fails, reports gaps or is unavailable, perform the missing checks manually. For GitHub queries explicitly select the repository belonging to each remote. Report cached or unavailable evidence. The report never authorizes cleanup. Recheck affected repositories at handoff and before release.
 
 1. Read target `AGENTS.md` files before editing. Run `git status --short --branch`, `git worktree list` and `git branch --verbose --verbose --no-abbrev` per repo. Inspect staged, unstaged and untracked files in all worktrees. Preserve user work.
 2. Fetch all remotes. Match live heads and open PRs to `git for-each-ref refs/heads refs/remotes`. List each local and remote branch by repo, remote, name and SHA, including branches without upstreams, historical and release branches. Separate stale refs, symbolic HEADs and detached worktrees. Disclose cached data and gaps.
