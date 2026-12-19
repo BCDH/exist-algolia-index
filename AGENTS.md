@@ -2,6 +2,8 @@
 
 For Raskovnik, start with [Workspace Git review](#workspace-git-review) and report pending work.
 
+For routine work on this exact origin, follow the Raskovnik dev integration policy in the personal Codex instructions. Use git and gh directly. Promotion, publication and deployment require separate authorization.
+
 Guidance for future Codex work in this repository.
 
 ## Repository
@@ -41,9 +43,9 @@ bash -n scripts/exist-common.sh scripts/exist-local.sh scripts/exist-stage.sh sc
 
 ## CI Expectations
 
-GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `dev` and `master`, and manual dispatches. Topic-branch pushes do not duplicate PR checks.
+GitHub Actions workflow: `.github/workflows/ci.yml`. CI runs on PRs, pushes to `dev` and the release branch (`master` during transition, then `main`), and manual dispatches. Topic-branch pushes do not duplicate PR checks.
 
-On ordinary pushes and PRs to `dev`, [the CI classifier](scripts/ci_scope.py) selects lightweight validation only for regular Markdown files in its root guide list or under `docs/`. Mixed changes, uncertain comparisons and release or hotfix PRs run full validation. The six assembly checks keep their names and record the documentation decision on Linux without building. The release fixtures still run. Check the job summary before treating a result as platform coverage. All `master` builds and PRs to `master` use the full matrix. Use manual dispatch with the Apple Silicon option off to request full validation.
+On ordinary pushes and PRs to `dev`, [the CI classifier](scripts/ci_scope.py) selects lightweight validation only for regular Markdown files in its root guide list or under `docs/`. Mixed changes, uncertain comparisons and release or hotfix PRs run full validation. The six assembly checks keep their names and record the documentation decision on Linux without building. The release fixtures still run. Check the job summary before treating a result as platform coverage. All pushes and PRs to either release branch name use the full matrix. Use manual dispatch with the Apple Silicon option off to request full validation.
 
 Full CI runs on:
 
@@ -217,10 +219,10 @@ If the command fails, reports gaps or is unavailable, perform the missing checks
 
 1. Read target `AGENTS.md` files before editing. Run `git status --short --branch`, `git worktree list` and `git branch --verbose --verbose --no-abbrev` per repo. Inspect staged, unstaged and untracked files in all worktrees. Preserve user work.
 2. Fetch all remotes. Match live heads and open PRs to `git for-each-ref refs/heads refs/remotes`. List each local and remote branch by repo, remote, name and SHA, including branches without upstreams, historical and release branches. Separate stale refs, symbolic HEADs and detached worktrees. Disclose cached data and gaps.
-3. Check each local branch against its upstream or published counterpart separately from integration. Compare every tip to fetched `origin/master` (backend, frontend and exist-algolia-index `origin/dev`, registry `origin/main`), PR bases and its remote’s default branch. Verify backend master → dev and frontend master → stage → dev ancestry.
+3. Check each local branch against its upstream or published counterpart separately from integration. Compare every tip to the workspace integration target, PR bases and its remote’s default branch. The target is origin/dev after each cutover. Verify release → dev ancestry, with release → stage → dev for frontend. Use the actual protected release branch (main, or master pending its coordinated rename).
 4. Test `git merge-base --is-ancestor <tip> <target>` both ways. For outstanding work use `git log --left-right --cherry-mark --oneline <target>...<tip>` and inspect diffs, moves and squash merges. Distinguish ancestry, equivalent patches, unique work, deferrals and unknowns.
 5. **Track cleanup separately.** Identical SHAs can share analysis. Keep every name. Classify each branch for retention, review or cleanup, including merged branches and duplicates of a remote default. Before recommending removal check default status, protection, PRs, worktrees and deployment roles. Age or ancestry alone never warrants deletion.
-6. **Report before editing, branching or releasing and at handoff.** Require exact coverage by branch name. Compare the inventory and report as sets and fill any gaps. Count repos, branch names and distinct tips separately. Report gaps and pending work regardless of scope. Give repo, branch, SHA, target, reason and action. Explain divergence. Group routine PRs. Name every pending cleanup candidate even when unchanged or identical to master. Carry forward prior alerts until verified resolved or explicitly deferred. Highlight new or changed findings.
+6. **Report before editing, branching or releasing and at handoff.** Require exact coverage by branch name. Compare the inventory and report as sets and fill any gaps. Count repos, branch names and distinct tips separately. Report gaps and pending work regardless of scope. Give repo, branch, SHA, target, reason and action. Explain divergence. Group routine PRs. Name every pending cleanup candidate even when unchanged or identical to the integration target. Carry forward prior alerts until verified resolved or explicitly deferred. Highlight new or changed findings.
 7. Recheck affected repos and dependencies at handoff and before releases. Verify tag and artifact contents and local and remote containment. Distinguish uncommitted, committed, pushed and integrated work, including branches you created. Flag unfinished integration. Recommend commits, pushes, fast-forward pulls or integration per policy. Check CI and deployment triggers. Review grants no permission to merge, push, delete or deploy.
 
 ## Raskovnik Orchestration
@@ -350,19 +352,27 @@ Apply this gate to every plugin release and to every Raskovnik eXist image relea
 
 ## Integration and promotion
 
-Use the [branch workflow](CONTRIBUTING.md#branch-workflow). The protected default branch is `dev`. Keep both branches protected by PRs, conversation resolution, strict status checks, and blocks on deletion and force pushes. Require all six assembly checks and Release workflow fixtures. Keep the release environment restricted explicitly to `master`. Never extend publication permissions to all protected branches.
+Use the [branch workflow](CONTRIBUTING.md#branch-workflow). The protected default branch is `dev`. Keep both branches protected by PRs, conversation resolution, strict status checks, and blocks on deletion and force pushes. Require all six assembly checks and Release workflow fixtures. Restrict the release environment to the single active release branch. Never extend publication permissions to all protected branches.
+
+### Rename the release branch at the next approved release
+
+If `main` is already the protected release branch, continue to [Release Procedure](#release-procedure). Until cutover, `master` and its publisher remain in service. If an urgent fix must ship first, follow the instructions on that branch and preserve the new release gates when merging its history back into `dev`.
+
+1. Prepare the next genuine `release/*` topic from the approved `dev` revision with the stable version and reviewed plan. Obtain authorization for the rename. Finish any in-flight publication first. Pause new dispatches during the switch.
+2. Cover `main` with the same branch rules before renaming `master` at its existing SHA. Verify the SHA, effective rules, required checks and `dev` default. Change the protected `release` environment from `master` only to `main` only. Preserve maintainer approval, administrator restrictions and tag protections.
+3. Open the release PR against `main` and follow the procedure below. This revision rejects PRs to `master`. The first merge must bring these workflow changes onto `main`. Wait for the full push checks there before preparing a new candidate. Never reuse a `master` run for `main`.
 
 ## Release Procedure
 
-The only publication path is the manually dispatched [Publish plugin release workflow](.github/workflows/release.yml) on `master`. Merging any PR runs CI only. Do not tag manually, draft and publish the JAR by hand, or run `sbt release`, `sbt publishSigned`, or Maven publication. This workflow does not build an eXist image, install the plugin, or deploy anything.
+The only publication path is the manually dispatched [Publish plugin release workflow](.github/workflows/release.yml) on `main`. Merging any PR runs CI only. Do not tag manually, draft and publish the JAR by hand, or run `sbt release`, `sbt publishSigned`, or Maven publication. This workflow does not build an eXist image, install the plugin, or deploy anything.
 
 ### 1. Review the release PR
 
-Prepare a `release/*` branch from current `dev` or a `hotfix/*` branch from current `master`. Target `master` with a merge commit. Compare all changes since the latest published stable tag. Set `version.sbt` to the intended stable version and add or update `release-plan.json` in the same PR. The plan holds `base_tag`, `bump` (`patch`, `minor`, or `major`), `rationale`, operator-facing `notes`, and `staging_required` (boolean). A patch fixes existing behavior, a minor adds backward-compatible functionality or deprecates it, and a major breaks a supported contract. A snapshot number never determines the bump. Substantial internal improvements may justify a minor bump. Changes to plugin runtime source, build settings, or sbt project files require staging validation. A release-only PR records the decision, so ordinary change PRs do not need version labels.
+Prepare a `release/*` branch from current `dev` or a `hotfix/*` branch from current `main`. Target `main` with a merge commit. Compare all changes since the latest published stable tag. Set `version.sbt` to the intended stable version and add or update `release-plan.json` in the same PR. The plan holds `base_tag`, `bump` (`patch`, `minor`, or `major`), `rationale`, operator-facing `notes`, and `staging_required` (boolean). A patch fixes existing behavior, a minor adds backward-compatible functionality or deprecates it, and a major breaks a supported contract. A snapshot number never determines the bump. Substantial internal improvements may justify a minor bump. Changes to plugin runtime source, build settings, or sbt project files require staging validation. A release-only PR records the decision, so ordinary change PRs do not need version labels.
 
 ### 2. Prepare and review the exact JAR
 
-Run **Publish plugin release → Run workflow → master → prepare** after the release PR merges and the six build/test jobs and the release workflow fixtures pass on the resulting SHA. The workflow tests, assembles, inventories and scans the release once. It uploads only an encrypted candidate. The run summary records the commit and JAR SHA-256. Download the encrypted candidate and decrypt it with age 1.4 or newer using the dedicated identity kept in Bitwarden. Restore it to a private local file when needed. Treat the archive contents as private until cleared. Missing scanner coverage or stale evidence blocks publication. Review applicable, inherited, and upstream findings under the [pre-release security gate](#pre-release-security-gate), record the exact artifact hash and any explicit exceptions in the private review, and retain its SHA-256 for the publish dispatch.
+Run **Publish plugin release → Run workflow → main → prepare** after the release PR merges and the six build/test jobs and the release workflow fixtures pass on the resulting SHA. The workflow tests, assembles, inventories and scans the release once. It uploads only an encrypted candidate. The run summary records the commit and JAR SHA-256. Download the encrypted candidate and decrypt it with age 1.4 or newer using the dedicated identity kept in Bitwarden. Restore it to a private local file when needed. Treat the archive contents as private until cleared. Missing scanner coverage or stale evidence blocks publication. Review applicable, inherited, and upstream findings under the [pre-release security gate](#pre-release-security-gate), record the exact artifact hash and any explicit exceptions in the private review, and retain its SHA-256 for the publish dispatch.
 
 ```sh
 age --decrypt --identity /path/to/private/maintainer.age --output candidate.zip candidate.zip.age
@@ -373,7 +383,7 @@ If staging validation is required and authorized, verify the decrypted JAR hash 
 
 ### 3. Publish deliberately
 
-Run the same workflow on `master` with `publish`, the successful prepare run ID, the approved `jar_sha256`, and a `review` JSON object. Set `security_record_sha256` to the private review file hash and `staging` to `passed` or `not-required`. In `findings`, list every exact `package@version#advisory` key in the candidate's `coverage.high_critical`, with `not-applicable` or explicitly `accepted` as the value. Leave `findings` empty only when the list is empty. Do not put credentials, private applicability reasoning, or host details in workflow inputs. Approve the protected `release` job only after checking the exact JAR and evidence.
+Run the same workflow on `main` with `publish`, the successful prepare run ID, the approved `jar_sha256`, and a `review` JSON object. Set `security_record_sha256` to the private review file hash and `staging` to `passed` or `not-required`. In `findings`, list every exact `package@version#advisory` key in the candidate's `coverage.high_critical`, with `not-applicable` or explicitly `accepted` as the value. Leave `findings` empty only when the list is empty. Do not put credentials, private applicability reasoning, or host details in workflow inputs. Approve the protected `release` job only after checking the exact JAR and evidence.
 
 A review with successful staging validation and no high or critical findings has this shape:
 
@@ -381,9 +391,9 @@ A review with successful staging validation and no high or critical findings has
 {"security_record_sha256":"<64 lowercase hexadecimal digits>","staging":"passed","findings":{}}
 ```
 
-The publisher refuses stale master or scan evidence and never rebuilds. It creates an annotated `vX.Y.Z` tag, verifies the draft's single `exist-algolia-index-assembly-X.Y.Z.jar` asset, and publishes it. For a transient failure, retry with the exact original prepare run and hash while its evidence is current. Do not move an existing tag or overwrite an asset. A mismatch or expired evidence after partial publication needs separate maintainer review. Verify the release tag, asset digest, and public notes, then merge the released master history back into dev through a topic PR and set the next snapshot there.
+The publisher refuses stale branch or scan evidence and never rebuilds. It creates an annotated `vX.Y.Z` tag, verifies the draft's single `exist-algolia-index-assembly-X.Y.Z.jar` asset, and publishes it. For a transient failure, retry with the exact original prepare run and hash while its evidence is current. Do not move an existing tag or overwrite an asset. A mismatch or expired evidence after partial publication needs separate maintainer review. Verify the release tag, asset digest, and public notes, then merge the released `main` history back into `dev` through a topic PR and set the next snapshot there.
 
-The repository owner configures the `release` environment for `master` only, with maintainer approval and no administrator bypass. Configure `MAINTAINER_AGE_RECIPIENT` and `PUBLISHER_AGE_RECIPIENT` as public repository variables. Store the publisher's private age key and the dedicated, repo-scoped GitHub App key in the environment as `RELEASE_AGE_IDENTITY` and `RELEASE_APP_PRIVATE_KEY`, with `RELEASE_APP_ID` as an environment variable. The App needs only Contents write, and only the App may create official `v*` tags. Block official tag updates and deletions separately. Enable release immutability for future releases. Never store the maintainer's age private key in GitHub or print any private key.
+The repository owner configures the `release` environment for `main` only, with maintainer approval and no administrator bypass. Configure `MAINTAINER_AGE_RECIPIENT` and `PUBLISHER_AGE_RECIPIENT` as public repository variables. Store the publisher's private age key and the dedicated, repo-scoped GitHub App key in the environment as `RELEASE_AGE_IDENTITY` and `RELEASE_APP_PRIVATE_KEY`, with `RELEASE_APP_ID` as an environment variable. The App needs only Contents write, and only the App may create official `v*` tags. Block official tag updates and deletions separately. Enable release immutability for future releases. Never store the maintainer's age private key in GitHub or print any private key.
 
 ## Guarded Raskovnik production handoff
 
