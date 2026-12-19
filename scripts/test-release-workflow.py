@@ -25,16 +25,19 @@ FINDING = "example:library@1.2.3#GHSA-g567-r123-r789"
 
 class Gates(unittest.TestCase):
     def test_ci_requires_both_intel_jobs(self):
-        run = dict(id=17, head_sha=SHA, conclusion="success")
+        run = dict(id=17, head_sha=SHA, head_branch="main", event="push", conclusion="success")
         jobs = [dict(name=f"Build and Test Assembly ({os_name}, {jdk})", conclusion="success")
                 for os_name in ("ubuntu-latest", "macos-26-intel", "windows-latest") for jdk in (17, 21)]
         jobs.append(dict(name="Release workflow fixtures", conclusion="success"))
 
-        def check(matrix):
-            with patch.object(release, "api", side_effect=[[{"workflow_runs": [run]}], [{"jobs": matrix}]]):
+        def check(matrix, **overrides):
+            with patch.object(release, "api", side_effect=[[{"workflow_runs": [dict(run, **overrides)]}], [{"jobs": matrix}]]):
                 return release.validate_ci(SHA)
 
         self.assertEqual(check(jobs), run["id"])
+        for wrong in (dict(head_branch="master"), dict(head_branch="dev"), dict(event="workflow_dispatch")):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "main CI push"):
+                check(jobs, **wrong)
         for jdk in (17, 21):
             with self.subTest(jdk=jdk), self.assertRaisesRegex(ValueError, "matrix"):
                 check([dict(j, name=j["name"].replace(f"macos-26-intel, {jdk}", f"macos-26, {jdk}"))
@@ -52,25 +55,28 @@ class Gates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "baseline"):
             release.validate_plan(PLAN, "1.2.0", "v1.1.10")
 
-    def test_dispatch_and_master_binding(self):
-        env = dict(GITHUB_REPOSITORY=release.REPO, GITHUB_REF="refs/heads/master",
+    def test_dispatch_and_main_binding(self):
+        env = dict(GITHUB_REPOSITORY=release.REPO, GITHUB_REF="refs/heads/main",
                    GITHUB_EVENT_NAME="workflow_dispatch", GITHUB_SHA=SHA)
         with patch.dict(release.os.environ, env), patch.object(release, "get", return_value=SHA), \
-             patch.object(release, "api", return_value={"object": {"sha": SHA}}):
+             patch.object(release, "api", return_value={"object": {"sha": SHA}}) as api:
             self.assertEqual(release.validate_head(), SHA)
-            for k, v in (("GITHUB_REF", "refs/heads/dev"), ("GITHUB_REF", "refs/heads/topic"), ("GITHUB_REPOSITORY", "fork/private"),
+            api.assert_called_once_with("git/ref/heads/main")
+            for k, v in (("GITHUB_REF", "refs/heads/master"), ("GITHUB_REF", "refs/heads/dev"),
+                         ("GITHUB_REF", "refs/heads/topic"), ("GITHUB_REPOSITORY", "fork/private"),
                          ("GITHUB_EVENT_NAME", "push")):
                 with patch.dict(release.os.environ, {k: v}), self.assertRaisesRegex(ValueError, "manual dispatch"):
                     release.validate_head()
             with patch.object(release, "api", return_value={"object": {"sha": "b" * 40}}), \
-                 self.assertRaisesRegex(ValueError, "Master moved"):
+                 self.assertRaisesRegex(ValueError, "Release branch moved"):
                 release.validate_head()
 
     def test_requires_matching_successful_prepare(self):
-        run = dict(head_sha=SHA, head_branch="master", event="workflow_dispatch", path=release.WORKFLOW,
+        run = dict(head_sha=SHA, head_branch="main", event="workflow_dispatch", path=release.WORKFLOW,
                    conclusion="success", head_repository={"full_name": release.REPO})
         release.validate_prepare_run(run, SHA)
-        for k, v in (("head_sha", "b" * 40), ("event", "push"), ("conclusion", "failure"),
+        for k, v in (("head_sha", "b" * 40), ("head_branch", "master"), ("head_branch", "dev"),
+                     ("event", "push"), ("conclusion", "failure"),
                      ("path", ".github/workflows/ci.yml"), ("head_repository", {"full_name": "fork/repo"})):
             with self.assertRaises(ValueError):
                 release.validate_prepare_run(dict(run, **{k: v}), SHA)

@@ -28,8 +28,10 @@ Run `python3 -B scripts/test-release-workflow.py` for the release fixtures. Keep
 
 ## Branch workflow
 
+If the release branch is still `master`, follow the [coordinated rename](AGENTS.md#rename-the-release-branch-at-the-next-approved-release) before targeting `main` with the next release. Until then, use the instructions on `master` for any urgent hotfix.
+
 - Use `dev` for features, fixes, documentation and dependency updates. Branch from the latest `dev` and target it in the PR.
-- For a release, branch `release/X.Y.Z` from the reviewed `dev` commit. Include the stable version and `release-plan.json` in the PR to `master`.
-- For an urgent release fix, branch `hotfix/<topic>` from `master` and follow the same release procedure.
-- Merge release and hotfix PRs with a merge commit to preserve history. Merging runs CI. Only the [manual release procedure](AGENTS.md#release-procedure) on `master` can publish a JAR.
-- After publication, branch from current `dev`, merge `origin/master` into that topic, resolve conflicts and set the next snapshot. Merge its PR into `dev` with a merge commit. Check that `git merge-base --is-ancestor origin/master origin/dev` succeeds after fetching both branches.
+- For a release, branch `release/X.Y.Z` from the reviewed `dev` commit. Include the stable version and `release-plan.json` in the PR to `main`.
+- For an urgent release fix, branch `hotfix/<topic>` from `main` and follow the same release procedure.
+- Merge release and hotfix PRs with a merge commit to preserve history. Merging runs CI. Only the [manual release procedure](AGENTS.md#release-procedure) on `main` can publish a JAR.
+- After publication, branch from current `dev`, merge `origin/main` into that topic, resolve conflicts and set the next snapshot. Merge its PR into `dev` with a merge commit. Check that `git merge-base --is-ancestor origin/main origin/dev` succeeds after fetching both branches.

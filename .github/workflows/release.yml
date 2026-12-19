@@ -30,10 +30,10 @@ jobs:
   authorize:
     runs-on: ubuntu-latest
     steps:
-      - name: Require manual dispatch on master
+      - name: Require manual dispatch on main
         run: |
-          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/master && "$GITHUB_REPOSITORY" == BCDH/exist-algolia-index ]] || {
-            echo 'This workflow only runs when manually dispatched on master in BCDH/exist-algolia-index.' >&2
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == BCDH/exist-algolia-index ]] || {
+            echo 'This workflow only runs when manually dispatched on main in BCDH/exist-algolia-index.' >&2
             exit 1
           }
 

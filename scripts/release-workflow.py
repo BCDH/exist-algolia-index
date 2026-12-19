@@ -104,11 +104,11 @@ def stable_releases():
 
 def validate_head():
     sha = os.environ.get("GITHUB_SHA", "")
-    need(os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/master"
+    need(os.environ.get("GITHUB_REPOSITORY") == REPO and os.environ.get("GITHUB_REF") == "refs/heads/main"
          and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and OID.fullmatch(sha),
-         "Release operations require manual dispatch on master in the canonical repository")
+         "Release operations require manual dispatch on main in the canonical repository")
     need(get("git", "rev-parse", "HEAD") == sha, "Checkout is not the dispatched commit")
-    need(api("git/ref/heads/master")["object"]["sha"] == sha, "Master moved since dispatch")
+    need(api("git/ref/heads/main")["object"]["sha"] == sha, "Release branch moved since dispatch")
     return sha
 
 
@@ -130,10 +130,11 @@ def check_baseline(plan, version, sha, *, allow_completed=False):
 
 
 def validate_ci(sha):
-    runs = [r for page in api(f"actions/workflows/ci.yml/runs?branch=master&event=push&head_sha={sha}&per_page=100",
+    runs = [r for page in api(f"actions/workflows/ci.yml/runs?branch=main&event=push&head_sha={sha}&per_page=100",
                               paginate=True) for r in page["workflow_runs"]]
-    need(runs and runs[0]["head_sha"] == sha and runs[0]["conclusion"] == "success",
-         "The latest master CI run for the exact release commit must pass")
+    need(runs and runs[0]["head_sha"] == sha and runs[0]["head_branch"] == "main"
+         and runs[0]["event"] == "push" and runs[0]["conclusion"] == "success",
+         "The latest main CI push for the exact release commit must pass")
     current = runs[0]
     jobs = [j for page in api(f"actions/runs/{current['id']}/jobs?filter=latest&per_page=100", paginate=True)
             for j in page["jobs"]]
@@ -318,9 +319,9 @@ def validate_review(review, evidence):
 
 
 def validate_prepare_run(data, sha):
-    need(data["head_sha"] == sha and data["head_branch"] == "master" and data["event"] == "workflow_dispatch"
+    need(data["head_sha"] == sha and data["head_branch"] == "main" and data["event"] == "workflow_dispatch"
          and data["path"] == WORKFLOW and data["conclusion"] == "success"
-         and data["head_repository"]["full_name"] == REPO, "The candidate run is not an accepted prepare run on this master commit")
+         and data["head_repository"]["full_name"] == REPO, "The candidate run is not an accepted prepare run on this main commit")
 
 
 def verify(destination):

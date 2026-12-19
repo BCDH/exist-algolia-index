@@ -77,7 +77,8 @@ class ScopeTests(unittest.TestCase):
         self.commit()
         self.assertTrue(self.push())
         for override in (dict(forced=True), dict(before="0"*40), dict(before="f"*40),
-                         dict(after=self.base), dict(ref="refs/tags/v1"), dict(ref="refs/heads/master")):
+                         dict(after=self.base), dict(ref="refs/tags/v1"), dict(ref="refs/heads/master"),
+                         dict(ref="refs/heads/main")):
             self.assertFalse(self.push(**override))
         for event in ("workflow_dispatch", "push", "pull_request", "unknown"):
             self.assertFalse(decide("dev", event, {})[0])
@@ -96,6 +97,7 @@ class ScopeTests(unittest.TestCase):
         self.assertTrue(pr())
         self.assertFalse(pr(base="stage"))
         self.assertFalse(pr(base="master"))
+        self.assertFalse(pr(base="main"))
         self.assertFalse(pr(head="release/1"))
         self.assertFalse(pr(head="hotfix/test"))
         self.assertFalse(pr(sha=self.base))

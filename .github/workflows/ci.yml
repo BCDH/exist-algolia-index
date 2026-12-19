@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [dev, master]
+    branches: [dev, master, main]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -94,14 +94,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Reserve master for release and hotfix pull requests
-        if: github.event_name == 'pull_request' && github.base_ref == 'master' && github.event.repository.default_branch == 'dev'
+      - name: Reserve the release branch for release and hotfix pull requests
+        if: github.event_name == 'pull_request' && (github.base_ref == 'master' || github.base_ref == 'main')
         env:
           SOURCE_BRANCH: ${{ github.head_ref }}
         run: |
+          if [[ "$GITHUB_BASE_REF" != main ]]; then
+            echo "::error::This revision requires main. Complete the approved release branch rename before merging it."
+            exit 1
+          fi
           case "$SOURCE_BRANCH" in
             release/?*|hotfix/?*) ;;
-            *) echo "::error::Target dev for ordinary changes. Use release/* or hotfix/* for master." && exit 1 ;;
+            *) echo "::error::Target dev for ordinary changes. Use release/* or hotfix/* for main." && exit 1 ;;
           esac
           test -f release-plan.json
       - run: python3 -B scripts/test_ci_scope.py
