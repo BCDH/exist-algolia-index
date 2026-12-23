@@ -111,7 +111,7 @@ lazy val root = Project("exist-algolia-index", file("."))
           .exclude("org.slf4j" % "slf4j-api"),
 
         "org.exist-db" % "exist-core" % existV % Provided,
-        "net.sf.saxon" % "Saxon-HE" % "9.9.1-8" % Provided,
+        "net.sf.saxon" % "Saxon-HE" % "13.1" % Provided,
         // The sbt 1 assembly bundled this version. A provided dependency lets the SDK pull in 2.9.4 on sbt 2.
         "com.fasterxml.jackson.core" % "jackson-core" % jacksonV,
         "commons-codec" % "commons-codec" % "1.23.0" % Provided,
